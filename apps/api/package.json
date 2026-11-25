@@ -7,8 +7,9 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test test/authorization.test.ts",
-    "provision": "tsx src/scripts/provision.ts"
+    "test": "tsx --test test/*.test.ts",
+    "provision": "tsx src/scripts/provision.ts",
+    "demo": "tsx src/scripts/setup-demo.ts"
   },
   "dependencies": {
     "@ecoloop/shared-types": "*",
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
+    "embedded-postgres": "^19.0.0-beta.20",
     "prisma": "^7.10.1",
     "tsx": "^4.19.2",
     "typescript": "~5.7.2"

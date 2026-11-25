@@ -18,6 +18,8 @@ enum Role {
 enum PickupStatus {
   BOOKED
   ASSIGNED
+  ACCEPTED
+  IN_PROGRESS
   COMPLETED
   CANCELLED
   MISSED
@@ -62,15 +64,19 @@ model User {
 }
 
 model ServiceArea {
-  id         String             @id @default(uuid()) @db.Uuid
-  name       String             @unique
-  active     Boolean            @default(true)
-  createdAt  DateTime           @default(now())
-  addresses  HouseholdAddress[]
-  collectors CollectorProfile[]
+  scheduleAnchor DateTime           @default(dbgenerated("'2026-01-01'::date")) @db.Date
+  morningTime    String             @default("08:00")
+  eveningTime    String             @default("17:00")
+  id             String             @id @default(uuid()) @db.Uuid
+  name           String             @unique
+  active         Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  addresses      HouseholdAddress[]
+  collectors     CollectorProfile[]
 }
 
 model HouseholdProfile {
+  phone        String?
   userId       String                 @id @db.Uuid
   user         User                   @relation(fields: [userId], references: [id])
   qrIdentifier String                 @unique @default(uuid()) @db.Uuid
@@ -130,6 +136,9 @@ model WastePointRate {
 }
 
 model PickupBooking {
+  additional  Boolean               @default(false)
+  dry         Boolean               @default(true)
+  wet         Boolean               @default(true)
   id          String                @id @default(uuid()) @db.Uuid
   addressId   String                @db.Uuid
   scheduledAt DateTime

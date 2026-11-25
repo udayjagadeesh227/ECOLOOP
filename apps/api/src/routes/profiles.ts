@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { workflows } from './workflows.js';
 import { HttpError, route } from '../http.js';
 import { requireAuthentication } from '../middleware/auth.js';
 import { currentProfile, requireRole } from '../middleware/authorization.js';
@@ -28,5 +29,6 @@ export function profileRoutes(verify?: Parameters<typeof requireAuthentication>[
     response.json({ profile: currentProfile(response) });
   });
 
+  router.use(workflows());
   return router;
 }

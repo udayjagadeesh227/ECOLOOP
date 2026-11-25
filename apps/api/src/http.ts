@@ -13,6 +13,10 @@ export function route(handler: (request: Request, response: Response) => Promise
 }
 
 export const handleError: ErrorRequestHandler = (error, _request, response, _next) => {
+  if (error?.type === 'entity.parse.failed' || error?.type === 'entity.too.large') {
+    response.status(error.status).json({ message: 'Send a valid JSON object of up to 16 KB.' });
+    return;
+  }
   if (error instanceof HttpError) {
     response.status(error.status).json({ message: error.message });
     return;

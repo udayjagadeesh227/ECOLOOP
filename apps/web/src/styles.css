@@ -70,3 +70,28 @@ h1, h2, h3 { line-height: 1.15; }
   .hero-art { max-height: 310px; width: 100%; }
   .cards { grid-template-columns: 1fr; }
 }
+
+.sidebar nav { display: grid; align-content: start; gap: 4px; }
+.sidebar nav a { padding: 7px 10px; border-radius: 8px; text-decoration: none; }
+.flow { max-width: 1250px; width: 100%; overflow-wrap: anywhere; }
+.flow > *, .flow .card > details, .flow details > form { margin-bottom: 14px; }
+.flow header { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px; }
+.flow header p { grid-column: 1 / -1; color: var(--muted); }
+.flow h2 { margin-top: 24px; }
+.workflow-form { max-width: 570px; margin-block: 12px; }
+.workflow-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 12px; }
+.flow label { display: grid; gap: 4px; }
+.flow input, .flow select, .flow button { font: inherit; border: 1px solid #9bafa3; border-radius: 8px; padding: 8px; max-width: 100%; min-width: 0; }
+.flow button, .flow summary { cursor: pointer; }
+.flow button:not(.button) { background: #edf5ed; color: var(--forest); }
+.flow details, .flow .card { margin-block: 10px; }
+.flow video { width: 100%; max-height: 280px; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; }
+.status-tag { display: inline-block; color: var(--emerald); font-size: .8rem; margin-bottom: 8px; }
+.empty { color: var(--muted); }
+.qr-card svg { max-width: 100%; height: auto; }
+@media (max-width: 840px) {
+  .sidebar nav { order: 3; flex: 1 0 100%; display: flex; overflow-x: auto; }
+  .sidebar nav a { flex-shrink: 0; }
+  .sidebar { min-width: 0; }
+}

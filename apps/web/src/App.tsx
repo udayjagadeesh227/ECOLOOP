@@ -1,7 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, CalendarDays, Gift, LayoutDashboard, LogOut, MapPin, QrCode, Recycle, ShieldCheck, Truck, Wallet } from 'lucide-react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
+import { ArrowRight, CalendarDays, Gift, LogOut, QrCode, Recycle, Truck } from 'lucide-react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
-import { api, AuthProvider, dashboardPaths, supabase, useAuth, type Role } from './auth';
+import { AuthProvider, dashboardPaths, supabase, useAuth, type Role } from './auth';
+
+const WorkflowDashboard = lazy(() => import('./WorkflowDashboard').then(module => ({ default: module.WorkflowDashboard })));
 
 function Brand() {
   return <Link className="brand" to="/"><span><Recycle size={22} /></span>EcoLoop</Link>;
@@ -140,63 +142,7 @@ function Protect({ role }: { role?: Role }) {
   </div></Status>;
   if (!profile) return <Status>EcoLoop could not load your profile. <Logout /></Status>;
   if (role !== profile.role) return <Navigate to={dashboardPaths[profile.role]} replace />;
-  return <Dashboard key={profile.id} role={profile.role} name={profile.name} token={session.access_token} />;
-}
-
-const contents = {
-  HOUSEHOLD: { title: 'Household dashboard', icon: LayoutDashboard, pending: [
-    ['Pickup scheduling', 'Book and track household collections.'],
-    ['Household QR code', 'Display a scannable code for your collector.'],
-    ['Rewards and progress', 'Track points, targets, achievements, and redemptions.'],
-  ] },
-  COLLECTOR: { title: 'Collector dashboard', icon: Truck, pending: [
-    ['Assigned pickups', 'See your collection schedule.'],
-    ['QR scanning', 'Identify households at pickup.'],
-    ['Collection weighing', 'Record dry and wet waste weights.'],
-  ] },
-  ADMIN: { title: 'Administrator dashboard', icon: ShieldCheck, pending: [
-    ['Service areas', 'Manage collection coverage and collector assignments.'],
-    ['Collection oversight', 'Review pickups, missed appointments, and complaints.'],
-    ['Rewards management', 'Manage rates, reward products, and redemptions.'],
-  ] },
-};
-
-type DashboardData = { wallet?: { balance: number } | null; serviceArea?: { name: string } | null };
-function Dashboard({ role, name, token }: { role: Role; name: string; token: string }) {
-  const { title, icon: Icon, pending } = contents[role];
-  const [result, setResult] = useState<{ data?: DashboardData; error?: string }>();
-  useEffect(() => {
-    const controller = new AbortController();
-    void api<DashboardData>(`/${role.toLowerCase()}/me`, token, controller.signal).then(
-      (data) => { if (!controller.signal.aborted) setResult({ data }); },
-      (error: Error) => { if (!controller.signal.aborted) setResult({ error: error.message }); },
-    );
-    return () => controller.abort();
-  }, [role, token]);
-
-  return (
-    <div className="dashboard">
-      <aside className="sidebar"><Brand /><nav aria-label="Dashboard">
-        <Link className="active" aria-current="page" to={dashboardPaths[role]}><Icon size={19} /> Dashboard</Link>
-      </nav><Logout /></aside>
-      <main className="dashboard-main">
-        <h1>{title}</h1><p className="greeting">Welcome, {name}.</p>
-        {!result && <p role="status">Loading dashboard details…</p>}
-        {result?.error && <p className="error" role="alert">{result.error}</p>}
-        {result?.data && role === 'HOUSEHOLD' && <section className="card overview"><Wallet />
-          <h2>Reward wallet</h2><p>{result.data.wallet ? `${result.data.wallet.balance} points` : 'Wallet unavailable'}</p>
-        </section>}
-        {result?.data && role === 'COLLECTOR' && <section className="card overview"><MapPin />
-          <h2>Service area</h2><p>{result.data.serviceArea?.name ?? 'No service area assigned'}</p>
-        </section>}
-        <section aria-labelledby="pending"><h2 id="pending">Pending features</h2>
-          <div className="cards">{pending.map(([label, detail]) =>
-            <article key={label} className="card"><h3>{label}</h3><p>{detail}</p></article>,
-          )}</div>
-        </section>
-      </main>
-    </div>
-  );
+  return <Suspense fallback={<Status>Loading dashboard…</Status>}><WorkflowDashboard brand={<Brand />} logout={<Logout />} key={profile.id} role={profile.role} name={profile.name} token={session.access_token} /></Suspense>;
 }
 
 function Logout() {

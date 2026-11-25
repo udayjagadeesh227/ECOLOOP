@@ -1,6 +1,6 @@
 # EcoLoop
 
-EcoLoop is a QR-enabled household waste collection and rewards system. Phase 2 adds the database foundation, Supabase Auth, and role-specific dashboards. Pickup scheduling, collection, and reward workflows are shown as pending.
+EcoLoop connects household pickup bookings, collector assignments, QR-verified waste weights, and reward wallets. Supabase authenticates users. Express authorizes each operation against the PostgreSQL profile and pickup ownership.
 
 ## Install and prepare
 
@@ -71,3 +71,41 @@ After setting up Supabase and applying the approved migration, register a househ
 Registration, confirmation, sign-in, and sign-out use Supabase Auth. Express verifies access tokens with Supabase and uses the database role for authorization. The first authenticated profile request creates the household profile and empty wallet atomically.
 
 See [known security issues](docs/KNOWN_SECURITY_ISSUES.md) for the existing dependency notes.
+
+## Phase 3 development setup
+
+The dedicated development database has migration `20261125010000_collection_workflow` applied and demo setup completed. The migration extends the existing tables with service-area slot times and an alternate-day anchor, a household contact number, and booking type and category selections. It adds accepted and in-progress states and permits zero-point collection ledger entries. The migration preserves the integer wallet, historical rate references, and unique collection and credit constraints.
+
+To reproduce setup in another dedicated development database, run these commands from the repository root:
+
+```powershell
+npm.cmd exec -- prisma migrate deploy --config prisma7.config.ts
+npm.cmd exec -- prisma generate --config prisma7.config.ts
+npm.cmd run demo -w apps/api
+```
+
+The setup command creates missing dry and wet categories and base rates and an active **EcoLoop Demo Area**. It skips existing rates and area settings. Restart the API and frontend using the local run commands above so they serve the new code. Sign in via the browser with the existing Phase 2 accounts.
+
+### Demonstrate a collection
+
+1. **Administrator → Service areas**. Open EcoLoop Demo Area. Check the alternate-day anchor and the morning and evening times. Defaults are 08:00 and 17:00 in Asia/Kolkata. Under **Collectors**, select the demonstration collector, choose that area and save. Under **Waste reward rates**, check the latest rates for both categories.
+2. **Household → Profile**. Enter the household name, phone, address, city and six-digit postal code. Choose the same area and save. Open **Schedule pickup**, choose regular or additional service, select both waste categories and a future slot, then **Confirm pickup**. Review **My bookings** and open **My QR code**. Keep the QR visible on another screen or copy the identifier.
+3. **Administrator → Pickup management**. Refresh, find the booking by date, area or status, choose the collector and assign. An assigned booking can be reassigned until the collector accepts.
+4. **Collector → Assigned pickups**. Refresh, accept the pickup and select **Start pickup**. Open **Scan and record**, start the camera and allow access, or enter the household UUID manually. Use localhost or HTTPS for camera access. Enter **1.250 kg dry** and **0.500 kg wet**, then **Complete collection**. With the default rates the single credit is **15 points**. The demo permits starting and collecting before the booked time; marking an appointment missed requires its time to have arrived and a reason.
+5. **Household → Overview**. Refresh, check the weight totals and wallet increase, then inspect **Collection history**, **Reward wallet** and the booking's status history. **Administrator → Collection records** and **Reward transactions** show the corresponding records. When sharing one browser across roles, sign out between accounts or use separate browser profiles.
+
+Regular slots follow every other calendar day relative to the area's anchor. Additional bookings use either daily slot. The booking window covers today and the following 29 Kolkata dates. A household can hold one non-cancelled booking per slot across its addresses. Future booked pickups can be rescheduled, and future booked or assigned pickups can be cancelled. Existing bookings retain their address when a household moves.
+
+Only the assigned collector can accept, start, complete, or mark a pickup missed. Completion verifies the QR against the booked household. The server accepts weights up to three decimal places, with a default limit of 100 kg per category (override `MAX_WEIGHT_KG` from 0 exclusive to 1000 inclusive). It multiplies each positive weight by its effective rate using decimal arithmetic, sums the products and floors the total once. A zero-point result still gets a ledger entry. Rate changes append a new effective rate. Completion, weights, wallet increment, ledger entry, notification, and status history share one serializable transaction.
+
+### Workflow API
+
+All paths below start with `/api`. Each role prefix requires its matching database role. GET workspace responses include the caller's dashboard data. Household identifiers and collector assignments are derived from the verified user.
+
+| Role | Read | Write (POST) |
+| --- | --- | --- |
+| Household | `/household/workspace` | `/household/profile`, `/household/pickups`, `/household/pickups/:id/reschedule`, `/household/pickups/:id/cancel` |
+| Collector | `/collector/workspace` | `/collector/pickups/:id/accept`, `/collector/pickups/:id/start`, `/collector/pickups/:id/complete`, `/collector/pickups/:id/missed` |
+| Administrator | `/admin/workspace` (optional `status`, Kolkata `date`, `areaId` pickup filters) | `/admin/areas`, `/admin/collectors/:id/area`, `/admin/pickups/:id/assign`, `/admin/rates` |
+
+`npm.cmd test -w apps/api` runs authorization, scheduling, reward arithmetic and workflow integration tests. The integration test starts its own temporary PostgreSQL cluster, applies both migration files there, and exercises the Express routes with test profiles.
