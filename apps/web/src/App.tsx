@@ -1,67 +1,24 @@
+import { Brand } from './ui';
+import { Landing } from './Landing';
 import { lazy, Suspense, useState, type FormEvent } from 'react';
-import { ArrowRight, CalendarDays, Gift, LogOut, QrCode, Recycle, Truck } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut } from 'lucide-react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, dashboardPaths, supabase, useAuth, type Role } from './auth';
 
 const WorkflowDashboard = lazy(() => import('./WorkflowDashboard').then(module => ({ default: module.WorkflowDashboard })));
-
-function Brand() {
-  return <Link className="brand" to="/"><span><Recycle size={22} /></span>EcoLoop</Link>;
-}
-
-const steps = [
-  { icon: CalendarDays, title: 'Schedule a pickup', description: 'Book a collection for your household.' },
-  { icon: QrCode, title: 'Hand over sorted waste', description: 'Your collector scans your household code and records dry and wet waste.' },
-  { icon: Gift, title: 'Earn rewards', description: 'Build up points for responsible waste disposal.' },
-];
-
-function Landing() {
-  const { session } = useAuth();
-  return (
-    <>
-      <header className="public-header"><Brand /><nav aria-label="Account">
-        {session ? <Link className="button" to="/dashboard">Dashboard</Link> : <>
-          <Link to="/login">Sign in</Link><Link className="button" to="/register">Register</Link>
-        </>}
-      </nav></header>
-      <main className="landing">
-        <section className="hero">
-          <div>
-            <h1>Turn household waste into rewards.</h1>
-            <p>EcoLoop connects households and collectors for smarter waste pickups, sorted collections, and rewards for the waste you recycle.</p>
-            <Link className="button" to={session ? '/dashboard' : '/register'}>
-              {session ? 'Open dashboard' : 'Create a household account'} <ArrowRight size={18} />
-            </Link>
-          </div>
-          <div className="hero-art" aria-hidden="true">
-            <div className="orbit"><Recycle size={124} strokeWidth={1.2} /></div>
-            <span className="orbit-icon qr"><QrCode size={27} /></span>
-            <span className="orbit-icon truck"><Truck size={30} /></span>
-            <span className="orbit-icon gift"><Gift size={27} /></span>
-          </div>
-        </section>
-        <section className="steps" aria-labelledby="steps-title">
-          <h2 id="steps-title">How EcoLoop works</h2>
-          <div className="cards">{steps.map(({ icon: Icon, title, description }) =>
-            <article className="card" key={title}><Icon /><h3>{title}</h3><p>{description}</p></article>,
-          )}</div>
-        </section>
-      </main>
-    </>
-  );
-}
 
 function AuthForm({ register = false }: { register?: boolean }) {
   const { session } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [visible, setVisible] = useState(false);
 
   if (session) return <Navigate to="/dashboard" replace />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase) return;
+    if (!supabase || busy) return;
     const form = new FormData(event.currentTarget);
     const email = String(form.get('email')).trim();
     const password = String(form.get('password'));
@@ -95,22 +52,22 @@ function AuthForm({ register = false }: { register?: boolean }) {
 
   return (
     <>
-      <header className="public-header"><Brand /></header>
+      <header className="public-bar"><div className="public-header wrap"><Brand /><Link to="/">Back to home</Link></div></header>
       <main className="form-page">
         <section className="form-card">
-          <h1>{register ? 'Join EcoLoop' : 'Sign in to EcoLoop'}</h1>
-          <p>{register ? 'Create your household account.' : 'Open your household, collector, or administrator dashboard.'}</p>
+          <h1>{register ? 'Create your account' : 'Welcome back'}</h1>
+          <p>{register ? 'Register your household to schedule pickups and earn rewards.' : 'Sign in to your EcoLoop workspace.'}</p>
           {!supabase && <p role="alert" className="error">Sign-in is awaiting Supabase configuration.</p>}
           {error && <p role="alert" className="error">{error}</p>}
           {notice && <p role="status" className="notice">{notice}</p>}
           <form onSubmit={submit}>
             {register && <label>Full name<input name="name" autoComplete="name" maxLength={100} required /></label>}
             <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-            <label>Password<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'}
-              minLength={register ? 8 : undefined} maxLength={72} required /></label>
+            <div className="password-field"><label htmlFor="account-password">Password</label><div className="password-input"><input id="account-password" name="password" type={visible ? 'text' : 'password'} autoComplete={register ? 'new-password' : 'current-password'}
+              minLength={register ? 8 : undefined} maxLength={72} required /><button type="button" aria-label={visible ? 'Hide password' : 'Show password'} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div></div>
             {register && <small>Use at least 8 characters.</small>}
             <button className="button" disabled={busy || !supabase}>
-              {busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} <ArrowRight size={18} />
+              {busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} {busy ? <LoaderCircle className="spin" size={17}/> : <ArrowRight size={17}/>}
             </button>
           </form>
           <p>{register ? 'Already registered? ' : 'New to EcoLoop? '}
@@ -130,7 +87,7 @@ function ConfirmEmail() {
 }
 
 function Status({ children }: { children: React.ReactNode }) {
-  return <main className="form-page"><section className="form-card" aria-live="polite">{children}</section></main>;
+  return <main className="form-page"><section className="form-card" aria-live="polite"><Brand/><div className="status-body">{children}</div></section></main>;
 }
 
 function Protect({ role }: { role?: Role }) {
@@ -149,7 +106,7 @@ function Logout() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function logout() {
-    if (!supabase) return;
+    if (!supabase || busy) return;
     setBusy(true);
     setError('');
     try {
