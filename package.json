@@ -1,0 +1,21 @@
+{
+  "name": "ecoloop",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "packages/shared-types"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=@ecoloop/web",
+    "dev:api": "npm run dev --workspace=@ecoloop/api",
+    "build": "npm run build --workspace=@ecoloop/shared-types && npm run build --workspace=@ecoloop/api && npm run build --workspace=@ecoloop/web",
+    "typecheck": "npm run typecheck --workspace=@ecoloop/shared-types && npm run typecheck --workspace=@ecoloop/api && npm run typecheck --workspace=@ecoloop/web"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "prisma@7.10.1": true,
+    "esbuild@0.28.2": true,
+    "esbuild@0.25.12": true
+  }
+}
