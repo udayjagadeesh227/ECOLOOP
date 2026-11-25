@@ -1,99 +1,73 @@
 # EcoLoop
 
-EcoLoop is a QR-enabled household waste collection and rewards system. The current foundation includes a React welcome page, an Express API, and a Prisma/PostgreSQL database foundation. Authentication and the collection, QR, scheduling, rewards, and dashboard workflows are not implemented yet.
+EcoLoop is a QR-enabled household waste collection and rewards system. Phase 2 adds the database foundation, Supabase Auth, and role-specific dashboards. Pickup scheduling, collection, and reward workflows are shown as pending.
 
-## Project structure
+## Install and prepare
 
-```text
-apps/
-  api/                 Express + TypeScript API and database access
-  web/                 React + Vite + TypeScript frontend
-packages/
-  shared-types/        Types shared between applications
-prisma/                Prisma schema and future migrations
-docs/                  Project documentation
-```
-
-Prisma Client is generated into `apps/api/src/generated/prisma`. Generated Prisma files are ignored by Git and can be recreated from the schema.
-
-## Technologies
-
-- React, Vite, and TypeScript for the frontend
-- Node.js, Express, and TypeScript for the API
-- npm workspaces for the monorepo
-- PostgreSQL hosted through Supabase
-- Prisma ORM 7 for schema validation and database access
-- Supabase Auth is planned, but authentication is not implemented yet
-
-## Requirements
-
-- Node.js 20 or newer
-- npm (included with Node.js)
-
-## Install dependencies
-
-From the repository root, run:
+Use Node.js 22.12 or later on the Node 22 line, or Node.js 24, and run these commands from the repository root.
 
 ```powershell
-npm.cmd install
+npm.cmd ci
+npm.cmd exec -- prisma validate --config prisma7.config.ts
+npm.cmd exec -- prisma generate --config prisma7.config.ts
 ```
 
-## Configure the database connection
+Prisma Client is generated in `apps/api/src/generated/prisma`.
 
-Copy `.env.example` to `.env` and replace the placeholder `DATABASE_URL` with your Supabase PostgreSQL connection string. Keep `.env` private; it is ignored by Git. Never paste real credentials into source code or commit them.
+## Configure the dedicated development project
 
-## Run the frontend
+1. Open the dedicated EcoLoop development project in the Supabase Dashboard. If you already have a root `.env`, preserve its `DATABASE_URL`. Otherwise, run `Copy-Item .env.example .env` and fill in the PostgreSQL connection string from the project's **Connect** dialog. Use the direct connection or the session pooler if your network lacks IPv6.
+2. Find the Project URL and the **Publishable** API key in the project's **Connect** dialog or **Settings → API Keys**. In the root `.env`, set `SUPABASE_URL` and `VITE_SUPABASE_URL` to that URL. Set `SUPABASE_PUBLISHABLE_KEY` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the same `sb_publishable_…` key. Keep the URL, key, and database connection on the same Supabase project.
+3. Under **Authentication → Providers → Email**, enable email sign-up and **Confirm email**. Under **Authentication → URL Configuration**, set the Site URL to `http://localhost:5173` and add `http://localhost:5173/auth/confirm` to Redirect URLs. Open Vite at that exact origin during testing. For confirmation emails sent to addresses outside the project team, configure custom SMTP under **Authentication**.
+4. The dedicated EcoLoop development database has migration `20261125000000_phase2_initial` applied. To check migration history from the repository root, run `npm.cmd exec -- prisma migrate status --config prisma7.config.ts`.
 
-In one terminal at the repository root:
+Only public Supabase URL/key values belong in `VITE_` variables. Keep database credentials in the ignored root `.env`. This phase uses the database connection for staff provisioning, so no Supabase secret key is required.
 
-```powershell
-npm.cmd run dev:web
-```
+## Run locally
 
-Open the local URL printed by Vite, usually `http://localhost:5173`.
-
-## Run the backend
-
-In a second terminal at the repository root:
+Start each command in its own terminal.
 
 ```powershell
 npm.cmd run dev:api
+npm.cmd run dev:web -- -- --strictPort
 ```
 
-The API listens on `http://localhost:3001` by default.
+Open `http://localhost:5173`. The Vite development server forwards `/api` to Express on port 3001. Set `PORT=3001` for this local setup.
 
-## Check the API health endpoint
+## Provision collector and administrator accounts after migration
 
-With the API running, open `http://localhost:3001/api/health` or run:
+1. In the same Supabase project, open **Authentication → Users → Add user → Create new user**. Create a fresh email/password account with **Auto Confirm User** selected. Use distinct accounts for the collector and administrator.
+2. Copy the user's UUID from the Users list. Before signing in with that user, run the local provisioning command from the repository root. The command confirms the UUID exists in the connected database's Supabase Auth schema and creates the PostgreSQL role and profile. Repeating the same role is safe. A different existing role blocks provisioning.
+3. Sign into EcoLoop with the account you created. Use the account password in the browser sign-in form.
 
 ```powershell
-Invoke-RestMethod http://localhost:3001/api/health
+npm.cmd run provision -w apps/api -- <USER_UUID> COLLECTOR "Collector Name"
+npm.cmd run provision -w apps/api -- <USER_UUID> ADMIN "Administrator Name"
 ```
 
-## Validate and generate Prisma Client
+Replace `<USER_UUID>` with the actual UUID, without angle brackets.
 
-From the repository root, use the Prisma version locked for this project:
-
-```powershell
-npm.cmd exec -- prisma validate
-npm.cmd exec -- prisma generate
-```
-
-The generated client goes to `apps/api/src/generated/prisma`; run `prisma generate` again after changing the schema. It does not apply database migrations.
-
-## Run the read-only database connection check
-
-With a valid local `DATABASE_URL` configured, run:
-
-```powershell
-npm.cmd exec -w apps/api -- tsx src/db/test-connection.ts
-```
-
-The check connects to PostgreSQL and runs `SELECT 1`; it does not create or change tables.
-
-## Type-check and build
+## Verify
 
 ```powershell
 npm.cmd run typecheck
 npm.cmd run build
+npm.cmd test -w apps/api
+Invoke-RestMethod http://localhost:3001/api/health
 ```
+
+After setting up Supabase and applying the approved migration, register a household account, confirm its email, and sign in. Reload the dashboard and verify the session persists. Visit `/dashboard/admin` and `/dashboard/collector` as the household and verify the browser returns to the household dashboard. With a household access token in an Authorization bearer header, both privileged API endpoints must return 403. With no token they must return 401. Sign out and check that the dashboard requires sign-in again. Sign in with each provisioned staff account and check that it opens its own dashboard.
+
+## API
+
+| Method and path | Access |
+| --- | --- |
+| `GET /api/health` | Public |
+| `GET /api/auth/me` | Signed-in user with a confirmed email |
+| `GET /api/household/me` | Household's own QR identifier and wallet balance |
+| `GET /api/collector/me` | Collector's own service area |
+| `GET /api/admin/me` | Administrator's own profile |
+
+Registration, confirmation, sign-in, and sign-out use Supabase Auth. Express verifies access tokens with Supabase and uses the database role for authorization. The first authenticated profile request creates the household profile and empty wallet atomically.
+
+See [known security issues](docs/KNOWN_SECURITY_ISSUES.md) for the existing dependency notes.

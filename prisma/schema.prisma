@@ -8,3 +8,332 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum Role {
+  HOUSEHOLD
+  COLLECTOR
+  ADMIN
+}
+
+enum PickupStatus {
+  BOOKED
+  ASSIGNED
+  COMPLETED
+  CANCELLED
+  MISSED
+}
+
+enum WasteKind {
+  DRY
+  WET
+}
+
+enum RewardKind {
+  COLLECTION_CREDIT
+  REDEMPTION_DEBIT
+  REFUND
+}
+
+enum RedemptionStatus {
+  PENDING
+  APPROVED
+  FULFILLED
+  REJECTED
+}
+
+enum FeedbackKind {
+  COMPLAINT
+  FEEDBACK
+}
+
+model User {
+  id            String                @id @db.Uuid
+  email         String                @unique
+  name          String
+  role          Role                  @default(HOUSEHOLD)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  household     HouseholdProfile?
+  collector     CollectorProfile?
+  statusChanges PickupStatusHistory[]
+  notifications Notification[]
+  feedback      Feedback[]
+  auditLogs     AuditLog[]
+}
+
+model ServiceArea {
+  id         String             @id @default(uuid()) @db.Uuid
+  name       String             @unique
+  active     Boolean            @default(true)
+  createdAt  DateTime           @default(now())
+  addresses  HouseholdAddress[]
+  collectors CollectorProfile[]
+}
+
+model HouseholdProfile {
+  userId       String                 @id @db.Uuid
+  user         User                   @relation(fields: [userId], references: [id])
+  qrIdentifier String                 @unique @default(uuid()) @db.Uuid
+  createdAt    DateTime               @default(now())
+  addresses    HouseholdAddress[]
+  wallet       RewardWallet?
+  progress     MonthlyProgress[]
+  streak       CollectionStreak?
+  achievements HouseholdAchievement[]
+}
+
+model HouseholdAddress {
+  id          String           @id @default(uuid()) @db.Uuid
+  householdId String           @db.Uuid
+  areaId      String           @db.Uuid
+  label       String
+  line1       String
+  city        String
+  postalCode  String
+  createdAt   DateTime         @default(now())
+  household   HouseholdProfile @relation(fields: [householdId], references: [userId])
+  area        ServiceArea      @relation(fields: [areaId], references: [id])
+  pickups     PickupBooking[]
+
+  @@index([householdId])
+  @@index([areaId])
+}
+
+model CollectorProfile {
+  userId        String                @id @db.Uuid
+  serviceAreaId String?               @db.Uuid
+  user          User                  @relation(fields: [userId], references: [id])
+  serviceArea   ServiceArea?          @relation(fields: [serviceAreaId], references: [id])
+  createdAt     DateTime              @default(now())
+  assignments   CollectorAssignment[]
+
+  @@index([serviceAreaId])
+}
+
+model WasteCategory {
+  id      String             @id @default(uuid()) @db.Uuid
+  kind    WasteKind          @unique
+  rates   WastePointRate[]
+  weights CollectionWeight[]
+}
+
+model WastePointRate {
+  id          String             @id @default(uuid()) @db.Uuid
+  categoryId  String             @db.Uuid
+  pointsPerKg Decimal            @db.Decimal(10, 3)
+  effectiveAt DateTime
+  category    WasteCategory      @relation(fields: [categoryId], references: [id])
+  weights     CollectionWeight[]
+
+  @@unique([categoryId, effectiveAt])
+  @@unique([id, categoryId])
+}
+
+model PickupBooking {
+  id          String                @id @default(uuid()) @db.Uuid
+  addressId   String                @db.Uuid
+  scheduledAt DateTime
+  status      PickupStatus          @default(BOOKED)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  address     HouseholdAddress      @relation(fields: [addressId], references: [id])
+  assignment  CollectorAssignment?
+  history     PickupStatusHistory[]
+  missed      MissedAppointment?
+
+  @@index([addressId, scheduledAt])
+  @@index([status, scheduledAt])
+}
+
+model CollectorAssignment {
+  pickupId    String            @id @db.Uuid
+  collectorId String            @db.Uuid
+  assignedAt  DateTime          @default(now())
+  pickup      PickupBooking     @relation(fields: [pickupId], references: [id])
+  collector   CollectorProfile  @relation(fields: [collectorId], references: [userId])
+  collection  CollectionRecord?
+
+  @@index([collectorId, assignedAt])
+}
+
+model PickupStatusHistory {
+  id        String        @id @default(uuid()) @db.Uuid
+  pickupId  String        @db.Uuid
+  actorId   String        @db.Uuid
+  status    PickupStatus
+  createdAt DateTime      @default(now())
+  pickup    PickupBooking @relation(fields: [pickupId], references: [id])
+  actor     User          @relation(fields: [actorId], references: [id])
+
+  @@index([pickupId, createdAt])
+  @@index([actorId])
+}
+
+model CollectionRecord {
+  id           String              @id @default(uuid()) @db.Uuid
+  pickupId     String              @unique @db.Uuid
+  collectedAt  DateTime            @default(now())
+  assignment   CollectorAssignment @relation(fields: [pickupId], references: [pickupId])
+  weights      CollectionWeight[]
+  rewardCredit RewardTransaction?
+}
+
+model CollectionWeight {
+  collectionId String           @db.Uuid
+  categoryId   String           @db.Uuid
+  rateId       String           @db.Uuid
+  kilograms    Decimal          @db.Decimal(10, 3)
+  collection   CollectionRecord @relation(fields: [collectionId], references: [id])
+  category     WasteCategory    @relation(fields: [categoryId], references: [id])
+  rate         WastePointRate   @relation(fields: [rateId, categoryId], references: [id, categoryId])
+
+  @@id([collectionId, categoryId])
+  @@index([categoryId])
+  @@index([rateId, categoryId])
+}
+
+model RewardWallet {
+  householdId  String              @id @db.Uuid
+  balance      Int                 @default(0)
+  updatedAt    DateTime            @updatedAt
+  household    HouseholdProfile    @relation(fields: [householdId], references: [userId])
+  transactions RewardTransaction[]
+  redemptions  RedemptionRequest[]
+}
+
+model RewardTransaction {
+  id           String             @id @default(uuid()) @db.Uuid
+  walletId     String             @db.Uuid
+  collectionId String?            @unique @db.Uuid
+  redemptionId String?            @db.Uuid
+  kind         RewardKind
+  points       Int
+  createdAt    DateTime           @default(now())
+  wallet       RewardWallet       @relation(fields: [walletId], references: [householdId])
+  collection   CollectionRecord?  @relation(fields: [collectionId], references: [id])
+  redemption   RedemptionRequest? @relation(fields: [redemptionId, walletId], references: [id, walletId])
+
+  @@unique([redemptionId, kind])
+  @@index([walletId, createdAt])
+}
+
+model MonthlyTarget {
+  month    DateTime          @id @db.Date
+  targetKg Decimal           @db.Decimal(10, 3)
+  progress MonthlyProgress[]
+}
+
+model MonthlyProgress {
+  householdId String           @db.Uuid
+  month       DateTime         @db.Date
+  collectedKg Decimal          @default(0) @db.Decimal(10, 3)
+  updatedAt   DateTime         @updatedAt
+  household   HouseholdProfile @relation(fields: [householdId], references: [userId])
+  target      MonthlyTarget    @relation(fields: [month], references: [month])
+
+  @@id([householdId, month])
+  @@index([month])
+}
+
+model CollectionStreak {
+  householdId     String           @id @db.Uuid
+  currentCount    Int              @default(0)
+  longestCount    Int              @default(0)
+  lastCollectedAt DateTime?
+  updatedAt       DateTime         @updatedAt
+  household       HouseholdProfile @relation(fields: [householdId], references: [userId])
+}
+
+model Achievement {
+  id          String                 @id @default(uuid()) @db.Uuid
+  code        String                 @unique
+  name        String
+  description String
+  households  HouseholdAchievement[]
+}
+
+model HouseholdAchievement {
+  householdId   String           @db.Uuid
+  achievementId String           @db.Uuid
+  awardedAt     DateTime         @default(now())
+  household     HouseholdProfile @relation(fields: [householdId], references: [userId])
+  achievement   Achievement      @relation(fields: [achievementId], references: [id])
+
+  @@id([householdId, achievementId])
+  @@index([achievementId])
+}
+
+model MissedAppointment {
+  pickupId   String        @id @db.Uuid
+  reason     String?
+  recordedAt DateTime      @default(now())
+  pickup     PickupBooking @relation(fields: [pickupId], references: [id])
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  title     String
+  message   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, readAt, createdAt])
+}
+
+model Feedback {
+  id         String       @id @default(uuid()) @db.Uuid
+  authorId   String       @db.Uuid
+  kind       FeedbackKind
+  message    String
+  createdAt  DateTime     @default(now())
+  resolvedAt DateTime?
+  author     User         @relation(fields: [authorId], references: [id])
+
+  @@index([authorId, createdAt])
+  @@index([kind, resolvedAt])
+}
+
+model RewardProduct {
+  id          String              @id @default(uuid()) @db.Uuid
+  name        String
+  description String
+  pointsCost  Int
+  stock       Int                 @default(0)
+  active      Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  redemptions RedemptionRequest[]
+}
+
+model RedemptionRequest {
+  id           String              @id @default(uuid()) @db.Uuid
+  walletId     String              @db.Uuid
+  productId    String              @db.Uuid
+  pointsCost   Int
+  status       RedemptionStatus    @default(PENDING)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  wallet       RewardWallet        @relation(fields: [walletId], references: [householdId])
+  product      RewardProduct       @relation(fields: [productId], references: [id])
+  transactions RewardTransaction[]
+
+  @@unique([id, walletId])
+  @@index([walletId, createdAt])
+  @@index([productId])
+  @@index([status, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String
+  details    Json?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id])
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+}
