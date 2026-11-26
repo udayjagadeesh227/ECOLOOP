@@ -9,13 +9,14 @@ export type Booking = {
   } | null} | null;
 };
 export type Workspace = {
+  pendingRedemptions: number;
   collector: {serviceArea: {name: string} | null} | null;
   notifications: {id: string; title: string; message: string; createdAt: string}[];
   areas: Area[]; bookings: Booking[]; regularSlots: string[]; extraSlots: string[];
   people: {id: string; role: string; name: string; email: string; collector: {serviceAreaId: string | null} | null}[];
   transactions: {id: string; points: number; kind: string; createdAt: string; wallet: {household: {user: {name: string}}}}[];
   rates: {id: string; effectiveAt: string; pointsPerKg: string; category: {kind: string}}[];
-  home: {phone: string | null; qrIdentifier: string; wallet: {balance: number}; user: {name: string; email: string}} | null;
+  home: {phone: string | null; qrIdentifier: string; wallet: {balance: number}; streak:{currentCount:number}|null; user: {name: string; email: string}} | null;
   address: Address | null;
 };
 export type Mutate = (path: string, body?: Record<string, unknown>) => Promise<boolean>;

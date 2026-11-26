@@ -34,6 +34,9 @@ enum RewardKind {
   COLLECTION_CREDIT
   REDEMPTION_DEBIT
   REFUND
+  DRY_BONUS
+  WET_BONUS
+  MONTH_PENALTY
 }
 
 enum RedemptionStatus {
@@ -41,6 +44,7 @@ enum RedemptionStatus {
   APPROVED
   FULFILLED
   REJECTED
+  CANCELLED
 }
 
 enum FeedbackKind {
@@ -222,17 +226,27 @@ model RewardTransaction {
   collection   CollectionRecord?  @relation(fields: [collectionId], references: [id])
   redemption   RedemptionRequest? @relation(fields: [redemptionId, walletId], references: [id, walletId])
 
+  period DateTime? @db.Date
+
+  @@unique([walletId, kind, period])
   @@unique([redemptionId, kind])
   @@index([walletId, createdAt])
 }
 
 model MonthlyTarget {
-  month    DateTime          @id @db.Date
-  targetKg Decimal           @db.Decimal(10, 3)
-  progress MonthlyProgress[]
+  configured Boolean           @default(true)
+  dryKg      Decimal           @default(5) @db.Decimal(10, 3)
+  wetKg      Decimal           @default(5) @db.Decimal(10, 3)
+  dryBonus   Int               @default(0)
+  wetBonus   Int               @default(0)
+  month      DateTime          @id @db.Date
+  targetKg   Decimal           @db.Decimal(10, 3)
+  progress   MonthlyProgress[]
 }
 
 model MonthlyProgress {
+  dryKg       Decimal          @default(0) @db.Decimal(10, 3)
+  wetKg       Decimal          @default(0) @db.Decimal(10, 3)
   householdId String           @db.Uuid
   month       DateTime         @db.Date
   collectedKg Decimal          @default(0) @db.Decimal(10, 3)
@@ -254,6 +268,9 @@ model CollectionStreak {
 }
 
 model Achievement {
+  metric      String                 @default("COLLECTIONS")
+  threshold   Decimal                @default(1) @db.Decimal(10, 3)
+  active      Boolean                @default(true)
   id          String                 @id @default(uuid()) @db.Uuid
   code        String                 @unique
   name        String
@@ -273,6 +290,8 @@ model HouseholdAchievement {
 }
 
 model MissedAppointment {
+  validation String        @default("PENDING")
+  reviewedAt DateTime?
   pickupId   String        @id @db.Uuid
   reason     String?
   recordedAt DateTime      @default(now())
@@ -280,6 +299,7 @@ model MissedAppointment {
 }
 
 model Notification {
+  eventKey  String?   @unique
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
   title     String
@@ -292,6 +312,9 @@ model Notification {
 }
 
 model Feedback {
+  category   String       @default("Service-related complaint")
+  status     String       @default("OPEN")
+  remarks    String?
   id         String       @id @default(uuid()) @db.Uuid
   authorId   String       @db.Uuid
   kind       FeedbackKind
@@ -305,27 +328,34 @@ model Feedback {
 }
 
 model RewardProduct {
-  id          String              @id @default(uuid()) @db.Uuid
-  name        String
-  description String
-  pointsCost  Int
-  stock       Int                 @default(0)
-  active      Boolean             @default(true)
-  createdAt   DateTime            @default(now())
-  redemptions RedemptionRequest[]
+  code         String?             @unique
+  type         String              @default("PRODUCT")
+  rupeesPer100 Decimal             @default(10) @db.Decimal(10, 2)
+  id           String              @id @default(uuid()) @db.Uuid
+  name         String
+  description  String
+  pointsCost   Int
+  stock        Int                 @default(0)
+  active       Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  redemptions  RedemptionRequest[]
 }
 
 model RedemptionRequest {
-  id           String              @id @default(uuid()) @db.Uuid
-  walletId     String              @db.Uuid
-  productId    String              @db.Uuid
-  pointsCost   Int
-  status       RedemptionStatus    @default(PENDING)
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
-  wallet       RewardWallet        @relation(fields: [walletId], references: [householdId])
-  product      RewardProduct       @relation(fields: [productId], references: [id])
-  transactions RewardTransaction[]
+  rewardName      String?
+  rewardType      String?
+  simulatedRupees Decimal?            @db.Decimal(12, 2)
+  funding         Json?
+  id              String              @id @default(uuid()) @db.Uuid
+  walletId        String              @db.Uuid
+  productId       String              @db.Uuid
+  pointsCost      Int
+  status          RedemptionStatus    @default(PENDING)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  wallet          RewardWallet        @relation(fields: [walletId], references: [householdId])
+  product         RewardProduct       @relation(fields: [productId], references: [id])
+  transactions    RewardTransaction[]
 
   @@unique([id, walletId])
   @@index([walletId, createdAt])

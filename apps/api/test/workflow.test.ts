@@ -23,7 +23,7 @@ test('IST alternate days, slot cutoff, transitions and exact decimal rewards', (
     { kilograms: quantity('0.02',100), pointsPerKg: quantity(5,100) }]),10);
 });
 
-test('isolated PostgreSQL workflow, role boundaries and concurrent credits', async () => {
+test('isolated PostgreSQL workflows, migration compatibility and wallet integrity', async t => {
   const probe = createServer().listen(0,'127.0.0.1');
   await once(probe,'listening');
   const address = probe.address();
@@ -47,6 +47,30 @@ test('isolated PostgreSQL workflow, role boundaries and concurrent credits', asy
     for (const name of ['20261125000000_phase2_initial','20261125010000_collection_workflow']) {
       await client.query(await readFile(new URL('../../../prisma/migrations/' + name + '/migration.sql',import.meta.url),'utf8'));
     }
+    await t.test('incremental migration preserves legacy configuration, roles, balances and requests', async () => {
+      const [id,product,redemption,badge,feedback] = Array.from({length:5},()=>randomUUID());
+      await client.query('INSERT INTO "User"(id,email,name,role,"updatedAt") VALUES ($1,$2,$3,$4,now())',[id,'legacy@example.invalid','Legacy fixture','HOUSEHOLD']);
+      await client.query('INSERT INTO "HouseholdProfile"("userId","qrIdentifier") VALUES ($1,$2)',[id,randomUUID()]);
+      await client.query('INSERT INTO "RewardWallet"("householdId",balance,"updatedAt") VALUES ($1,75,now())',[id]);
+      await client.query('INSERT INTO "RewardProduct"(id,name,description,"pointsCost",stock) VALUES ($1,$2,$3,5,3)',[product,'Existing reward','Original']);
+      await client.query('INSERT INTO "RedemptionRequest"(id,"walletId","productId","pointsCost","updatedAt") VALUES ($1,$2,$3,5,now())',[redemption,id,product]);
+      await client.query('INSERT INTO "RewardTransaction"(id,"walletId","redemptionId",kind,points) VALUES ($1,$2,$3,$4,-5)',[randomUUID(),id,redemption,'REDEMPTION_DEBIT']);
+      await client.query('INSERT INTO "Achievement"(id,code,name,description) VALUES ($1,$2,$3,$4)',[badge,'legacy','Legacy badge','Original']);
+      await client.query('INSERT INTO "HouseholdAchievement"("householdId","achievementId") VALUES ($1,$2)',[id,badge]);
+      await client.query('INSERT INTO "Feedback"(id,"authorId",kind,message,"resolvedAt") VALUES ($1,$2,$3,$4,now())',[feedback,id,'FEEDBACK','Original']);
+      await client.query('INSERT INTO "MonthlyTarget"(month,"targetKg") VALUES ($1,18)',['2000-01-01']);
+      await client.query(await readFile(new URL('../../../prisma/migrations/20261126000000_gamification/migration.sql',import.meta.url),'utf8'));
+      assert.equal((await prisma.rewardWallet.findUniqueOrThrow({where:{householdId:id}})).balance,75);
+      assert.equal((await prisma.rewardTransaction.findFirstOrThrow({where:{walletId:id}})).points,-5);
+      assert.equal((await prisma.redemptionRequest.findUniqueOrThrow({where:{id:redemption}})).rewardName,'Existing reward');
+      assert.equal((await prisma.user.findUniqueOrThrow({where:{id}})).role,'HOUSEHOLD');
+      assert.equal(await prisma.householdAchievement.count({where:{householdId:id}}),1);
+      assert.equal((await prisma.feedback.findUniqueOrThrow({where:{id:feedback}})).status,'CLOSED');
+      const oldTarget=await prisma.monthlyTarget.findUniqueOrThrow({where:{month:new Date('2000-01-01Z')}});
+      assert.equal(oldTarget.configured,false);assert.equal(oldTarget.targetKg.toString(),'18');
+      const { rows }=await client.query("SELECT count(*)::int AS total, bool_and(relrowsecurity) AS secured FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r'");
+      assert.deepEqual(rows[0],{total:25,secured:true});
+    });
     const { setupDemo } = await import('../src/scripts/demo.js');
     await setupDemo(); await setupDemo();
     assert.equal(await prisma.wastePointRate.count(),2);
@@ -127,8 +151,8 @@ test('isolated PostgreSQL workflow, role boundaries and concurrent credits', asy
       assert.deepEqual((await Promise.all([complete(), complete()])).sort(), [200,409]);
       await request('driver','collector/'+path+'complete',payload,409);
       assert.equal(await prisma.collectionRecord.count(),1);
-      assert.equal(await prisma.rewardTransaction.count(),1);
-      assert.equal(await prisma.notification.count(),1);
+      assert.equal(await prisma.rewardTransaction.count({where:{walletId:users.home.id}}),1);
+      assert.equal(await prisma.notification.count({where:{title:'Collection complete'}}),1);
       await request('staff','admin/rates',{kind:'DRY',pointsPerKg:20});
       const after=await request('home','household/workspace');
       assert.equal(after.home.wallet.balance,15);
@@ -159,6 +183,7 @@ test('isolated PostgreSQL workflow, role boundaries and concurrent credits', asy
       await request('driver','collector/'+small.action+'complete',{...payload,dryKg:0,wetKg:'0.001'});
       assert.equal((await prisma.rewardTransaction.findFirstOrThrow({where:{points:0}})).walletId,users.home.id);
       assert.equal((await prisma.rewardWallet.findUniqueOrThrow({where:{householdId:users.home.id}})).balance,15);
+      await (await import('./phase5-checks.js')).phase5Checks(t,request,users.home.id,users.driver.id);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }

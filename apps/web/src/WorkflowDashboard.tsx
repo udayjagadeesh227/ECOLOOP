@@ -1,6 +1,7 @@
 import { DashboardLayout, navigation } from './DashboardLayout';
 import { Badge, DataTable, Empty } from './ui';
-import { Records, Ledger, Notifications, Overview, People, openBooking as open } from './WorkspaceOverview';
+import { Records, Ledger, Overview, People, openBooking as open } from './WorkspaceOverview';
+import { Benefits, householdBenefits, adminBenefits } from './Benefits';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
@@ -46,7 +47,7 @@ function Sections({ section, role, data, mutate }: { section: string; role: Role
     case 'My QR code': return data.home && <div className="card qr-card"><QRCodeSVG value={data.home.qrIdentifier} size={224} marginSize={4} title="Household collection QR code"/>
       <p>Show this code at pickup. Your collector can also enter the identifier.</p><code>{data.home.qrIdentifier}</code></div>;
     case 'Collection history': case 'Collection records': return <Records bookings={data.bookings}/>;
-    case 'Notifications': return <Notifications data={data}/>;
+
     case 'Reward wallet': case 'Reward transactions': return <Ledger data={data}/>;
     case 'Service areas': return <><details><summary>Create service area</summary><AreaForm mutate={mutate}/></details>{!data.areas.length && <Empty/>}
       {data.areas.map(a => <details className="card" key={a.id}><summary>{a.name} · {a.active ? 'Active' : 'Inactive'}</summary><AreaForm area={a} mutate={mutate}/></details>)}</>;
@@ -105,7 +106,11 @@ export function WorkflowDashboard({ role, token, name, brand, logout }: {role: R
         <option value="">All statuses</option>{['BOOKED','ASSIGNED','ACCEPTED','IN_PROGRESS','COMPLETED','CANCELLED','MISSED'].map(s => <option key={s}>{s}</option>)}</select></label>
         <label>Date (IST)<input type="date" value={filters.date} onChange={e => setFilters({...filters,date:e.target.value})}/></label>
         <label>Area<select value={filters.areaId} onChange={e => setFilters({...filters,areaId:e.target.value})}><option value="">All areas</option>{data?.areas.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label></div>}
-      {data ? <fieldset className="section-body" disabled={saving} aria-label={section}><Sections key={section} section={section} role={role} data={data} mutate={mutate}/></fieldset> : !error && <p role="status">Loading workspace…</p>}
+      {data ? <fieldset className="section-body" disabled={saving} aria-label={section}>
+        {householdBenefits.includes(section) || adminBenefits.includes(section)
+          ? <Benefits key={section} section={section} role={role} token={token} mutate={mutate} balance={data.home?.wallet?.balance ?? 0}/>
+          : <Sections key={section} section={section} role={role} data={data} mutate={mutate}/>}
+      </fieldset> : !error && <p role="status">Loading workspace…</p>}
     </DashboardLayout>;
 }
 

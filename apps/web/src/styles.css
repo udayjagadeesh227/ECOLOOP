@@ -99,6 +99,13 @@ fieldset {min-width:0;margin:0;padding:0;border:0}
 .side-nav {display:grid;align-content:start;gap:4px;padding:20px 0}
 .side-nav a {display:flex;align-items:center;gap:11px;min-height:44px;padding:9px 12px;color:#475569;font-size:.9rem;font-weight:550;text-decoration:none;border-radius:7px}
 .side-nav a:hover {background:#f5f8f6}
+.benefit-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:1rem;align-items:start}
+.benefit-grid .card,.section-body .card {overflow-wrap:anywhere}
+.benefit-grid progress {width:100%;height:.65rem;accent-color:var(--forest);display:block;margin:.8rem 0}
+.benefit-actions,.benefit-summary {display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+.benefit-summary {background:white;padding:.8rem 1rem;border:1px solid var(--border);border-radius:8px;justify-content:space-between}
+.workflow-form textarea {width:100%;min-height:5rem;padding:.6rem;font:inherit;border:1px solid var(--border);border-radius:6px;resize:vertical}
+.benefit-grid svg {color:var(--forest)}
 .side-nav a[aria-current=page] {color:var(--forest);background:#e6f5ed;box-shadow:inset 3px 0 var(--accent)}
 .side-bottom {margin-top:auto;padding-top:16px;border-top:1px solid var(--border)}
 .side-bottom .button {width:100%;justify-content:flex-start;border-color:transparent}

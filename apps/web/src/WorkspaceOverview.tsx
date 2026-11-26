@@ -41,7 +41,7 @@ export function Overview({data,role}: {data:Workspace;role:Role}) {
   const upcoming=data.bookings.filter(openBooking).filter(b=>Date.parse(b.scheduledAt)>=Date.now()).sort((a,b)=>a.scheduledAt.localeCompare(b.scheduledAt))[0];
   const totals={DRY:0,WET:0};
   for(const b of data.bookings) for(const w of b.assignment?.collection?.weights ?? []) totals[w.category.kind as keyof typeof totals]+=Math.round(Number(w.kilograms)*1000);
-  const earned=data.transactions.filter(t=>t.kind==='COLLECTION_CREDIT').reduce((sum,t)=>sum+t.points,0);
+  const earned=data.transactions.filter(t=>['COLLECTION_CREDIT','DRY_BONUS','WET_BONUS'].includes(t.kind)).reduce((sum,t)=>sum+t.points,0);
   const completed=data.bookings.filter(b=>b.status==='COMPLETED').length;
   const active=data.bookings.filter(b=>['IN_PROGRESS','ACCEPTED'].includes(b.status)).length;
   return <><div className="metrics">{role==='HOUSEHOLD' ? <>
@@ -51,6 +51,8 @@ export function Overview({data,role}: {data:Workspace;role:Role}) {
       <Metric icon={Recycle} label="Active pickups" value={active}/><Metric icon={CircleCheck} label="Completed pickups" value={completed}/></> :
     <><Metric icon={House} label="Registered households" value={data.people.filter(p=>p.role==='HOUSEHOLD').length}/><Metric icon={Truck} label="Registered collectors" value={data.people.filter(p=>p.role==='COLLECTOR').length}/>
       <Metric icon={Recycle} label="Total collected" value={(totals.DRY+totals.WET)/1000+' kg'}/><Metric icon={Coins} label="Points issued" value={earned}/></>}</div>
+    {role==='HOUSEHOLD' && <div className="benefit-summary">Current streak · {data.home?.streak?.currentCount ?? 0} regular pickups <SectionLink section="Monthly targets">View monthly progress</SectionLink></div>}
+    {role==='ADMIN' && <div className="benefit-summary">{data.pendingRedemptions} redemption requests awaiting review <SectionLink section="Redemption requests">Review requests</SectionLink></div>}
     <div className="overview-grid"><section className="panel"><div className="section-heading"><h2>{role==='ADMIN'?'Pickup management':'Upcoming pickup'}</h2><CalendarDays size={18}/></div>
     {role==='ADMIN' && <p>{data.bookings.filter(openBooking).length} open · {completed} completed · {data.bookings.length} total</p>}
     {upcoming ? <div className="pickup-detail"><Badge status={upcoming.status}/><strong>{dateTime(upcoming.scheduledAt)}</strong><p>{upcoming.address.line1}, {upcoming.address.city}</p></div>:<Empty>No upcoming pickups.</Empty>}

@@ -3,12 +3,19 @@ import { Link } from 'react-router-dom';
 import { Bell, CalendarDays, ClipboardList, Coins, History, House, LayoutDashboard, ListChecks, MapPin, Menu, QrCode, RefreshCw, ScanLine, SlidersHorizontal, Truck, UserRound, Wallet, X, type LucideIcon } from 'lucide-react';
 import type { Role } from './auth';
 
+import { Award, Trophy, Gift, Target, Flame, MessageSquare, CalendarX } from 'lucide-react';
+import { adminBenefits, householdBenefits } from './Benefits';
+
 export const navigation = {
-  HOUSEHOLD: ['Overview','Schedule pickup','My bookings','My QR code','Collection history','Reward wallet','Notifications','Profile'],
+  HOUSEHOLD: ['Overview','Schedule pickup','My bookings','My QR code','Collection history','Reward wallet',...householdBenefits,'Profile'],
   COLLECTOR: ['Overview','Assigned pickups','Scan and record','Collection history'],
-  ADMIN: ['Overview','Households','Collectors','Service areas','Pickup management','Waste reward rates','Collection records','Reward transactions'],
+  ADMIN: ['Overview','Households','Collectors','Service areas','Pickup management','Waste reward rates','Collection records','Reward transactions',...adminBenefits],
 };
 const icons: Record<string, LucideIcon> = {
+  'Monthly targets':Target, 'Collection streaks':Flame, Achievements:Award, Leaderboard:Trophy, 'Redeem rewards':Gift,
+  'Redemption history':History, 'Complaints and feedback':MessageSquare, 'Target configuration':Target,
+  'Achievement management':Award, 'Reward catalogue':Gift, 'Redemption requests':ClipboardList,
+  'Missed appointments':CalendarX, 'Complaint management':MessageSquare,
   Overview: LayoutDashboard, 'Schedule pickup': CalendarDays, 'My bookings': ClipboardList, 'My QR code': QrCode,
   'Collection history': History, 'Reward wallet': Wallet, Notifications: Bell, Profile: UserRound, 'Assigned pickups': ListChecks,
   'Scan and record': ScanLine, Households: House, Collectors: Truck, 'Service areas': MapPin, 'Pickup management': ClipboardList,

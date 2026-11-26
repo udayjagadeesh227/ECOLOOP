@@ -9,7 +9,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test test/*.test.ts",
     "provision": "tsx src/scripts/provision.ts",
-    "demo": "tsx src/scripts/setup-demo.ts"
+    "demo": "tsx src/scripts/setup-demo.ts",
+    "reminders": "tsx src/scripts/reminders.ts"
   },
   "dependencies": {
     "@ecoloop/shared-types": "*",

@@ -3,6 +3,8 @@ import { Prisma, type PickupStatus } from '../generated/prisma/client.js';
 import { HttpError } from '../http.js';
 import { field, pointsFor, quantity, requireValue, slots, transition, uuid } from './pickup-rules.js';
 
+import { monthDate, notify, periodOf, refreshProgress } from './gamification.js';
+
 type Tx = Prisma.TransactionClient;
 export type Input = Record<string, unknown>;
 
@@ -61,7 +63,9 @@ export async function schedulePickup(db: Tx, actorId: string, body: Input, picku
   const conflicting = await db.pickupBooking.findFirst({ where: { address: { householdId: actorId }, scheduledAt: when, status: { not: 'CANCELLED' }, ...(pickupId && { id: { not: pickupId } }) } });
   requireValue(!conflicting, 'You already have a booking in this slot.', 409);
   const data = { addressId: address.id, additional, dry, wet, scheduledAt: when, history: { create: { actorId, status: 'BOOKED' as const } } };
-  return pickupId ? db.pickupBooking.update({ where: { id: pickupId }, data }) : db.pickupBooking.create({ data });
+  const pickup = pickupId ? await db.pickupBooking.update({ where: { id: pickupId }, data }) : await db.pickupBooking.create({ data });
+  await notify(db, actorId, pickupId ? 'Pickup rescheduled' : 'Pickup confirmed', when.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST');
+  return pickup;
 }
 
 export async function cancel(db: Tx, actorId: string, id: string) {
@@ -70,6 +74,7 @@ export async function cancel(db: Tx, actorId: string, id: string) {
   requireValue(pickup.scheduledAt > new Date(), 'The pickup time has passed.', 409);
   transition(pickup.status, 'CANCELLED');
   await setStatus(db, id, actorId, 'CANCELLED');
+  await notify(db, actorId, 'Pickup cancelled', 'Your pickup booking has been cancelled.');
 }
 function setStatus(db: Tx, id: string, actorId: string, status: PickupStatus) {
   return db.pickupBooking.update({ where: { id }, data: { status, history: { create: { actorId, status } } } });
@@ -82,6 +87,7 @@ export async function assign(db: Tx, actorId: string, id: string, collectorId: s
   requireValue(await db.collectorProfile.findFirst({ where: { userId: collectorId, serviceAreaId: pickup.address.areaId } }), 'Choose a collector serving this pickup area.');
   await db.collectorAssignment.upsert({ where: { pickupId: id }, create: { pickupId: id, collectorId }, update: { collectorId, assignedAt: new Date() } });
   await setStatus(db, id, actorId, 'ASSIGNED');
+  await notify(db, pickup.address.householdId, 'Collector assigned', 'A collector has been assigned to your pickup.');
 }
 
 export async function collectAction(db: Tx, actorId: string, id: string, target: 'ACCEPTED' | 'IN_PROGRESS' | 'MISSED' | 'COMPLETED', body: Input) {
@@ -94,6 +100,7 @@ export async function collectAction(db: Tx, actorId: string, id: string, target:
   if (target === 'MISSED') {
     requireValue(pickup.scheduledAt <= new Date(), 'The appointment time has not arrived.', 409);
     await db.missedAppointment.create({ data: { pickupId: id, reason: field(body.reason, 'missed appointment reason', 500) } });
+    await notify(db, pickup.address.householdId, 'Missed appointment reported', 'Your collector reported a missed appointment. An administrator will review the reason.');
   }
   if (target === 'COMPLETED') {
     requireValue(uuid(body.qrIdentifier) === pickup.address.household.qrIdentifier, 'This QR code belongs to a different household.', 409);
@@ -115,7 +122,10 @@ export async function collectAction(db: Tx, actorId: string, id: string, target:
     const collection = await db.collectionRecord.create({ data: { pickupId: id, collectedAt, weights: { create: weights.map(({ kilograms, categoryId, rateId }) => ({ kilograms, categoryId, rateId })) } } });
     await db.rewardTransaction.create({ data: { walletId, collectionId: collection.id, points, kind: 'COLLECTION_CREDIT' } });
     await db.rewardWallet.update({ where: { householdId: walletId }, data: { balance: { increment: points } } });
-    await db.notification.create({ data: { userId: walletId, title: 'Collection complete', message: 'Your collection earned ' + points + ' points.' } });
+    await notify(db, walletId, 'Collection complete', 'Your collection earned ' + points + ' points.');
+    await setStatus(db, id, actorId, target);
+    await refreshProgress(db, walletId, monthDate(periodOf(collectedAt)));
+    return;
   }
   await setStatus(db, id, actorId, target);
 }
