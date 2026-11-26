@@ -1,24 +1,31 @@
 import { Brand } from './ui';
 import { Landing } from './Landing';
-import { lazy, Suspense, useState, type FormEvent } from 'react';
+import { portals, PortalSelection } from './Portals';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut } from 'lucide-react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider, dashboardPaths, supabase, useAuth, type Role } from './auth';
+import { AuthProvider, dashboardPaths, signInToPortal, supabase, useAuth, type Role } from './auth';
 
 const WorkflowDashboard = lazy(() => import('./WorkflowDashboard').then(module => ({ default: module.WorkflowDashboard })));
 
-function AuthForm({ register = false }: { register?: boolean }) {
-  const { session } = useAuth();
+function AuthForm({ role, register = false }: { role: Role; register?: boolean }) {
+  const { session, profile, loading, error: profileError, retry } = useAuth();
+  const { name: portalName, icon: Icon } = portals[role];
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [visible, setVisible] = useState(false);
 
-  if (session) return <Navigate to="/dashboard" replace />;
+  if (loading) return <Status>Checking your session…</Status>;
+  if (session && profileError) return <Status><p role="alert">{profileError}</p><button onClick={retry}>Retry</button><Logout/></Status>;
+  if (session && profile && profile.role !== role) return <Status>You are already signed in to the {portals[profile.role].name}. Sign out to switch accounts.<Logout/><Link to="/login">Back to portal selection</Link></Status>;
+  if (session && profile) return <Navigate to={dashboardPaths[profile.role]} replace />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase || busy) return;
+    if (!supabase || busy || pending.current) return;
     const form = new FormData(event.currentTarget);
     const email = String(form.get('email')).trim();
     const password = String(form.get('password'));
@@ -31,21 +38,23 @@ function AuthForm({ register = false }: { register?: boolean }) {
     }
 
     setBusy(true);
+    const controller = new AbortController();
+    pending.current = controller;
     try {
       if (register) {
         const { data, error: failure } = await supabase.auth.signUp({
           email, password,
-          options: { data: { name }, emailRedirectTo: `${window.location.origin}/auth/confirm` },
+          options: { data: { name, ecoloop_signup: 'household' }, emailRedirectTo: `${window.location.origin}/auth/confirm` },
         });
         if (failure) throw failure;
         if (!data.session) setNotice('Check your email for a confirmation link. Then sign in to open your dashboard.');
       } else {
-        const { error: failure } = await supabase.auth.signInWithPassword({ email, password });
-        if (failure) throw failure;
+        await signInToPortal(role, email, password, controller.signal);
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Something went wrong. Try again.');
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Something went wrong. Try again.');
     } finally {
+      pending.current = null;
       setBusy(false);
     }
   }
@@ -55,8 +64,11 @@ function AuthForm({ register = false }: { register?: boolean }) {
       <header className="public-bar"><div className="public-header wrap"><Brand /><Link to="/">Back to home</Link></div></header>
       <main className="form-page">
         <section className="form-card">
-          <h1>{register ? 'Create your account' : 'Welcome back'}</h1>
-          <p>{register ? 'Register your household to schedule pickups and earn rewards.' : 'Sign in to your EcoLoop workspace.'}</p>
+          <span className="icon-tile portal-mark"><Icon size={22}/></span>
+          <h1>{register ? 'Register your household' : portalName}</h1>
+          <p>{register ? 'Use your email to create an account and confirm your registration.' :
+            role === 'ADMIN' ? 'Restricted access. Sign in with your administrator account.' :
+            role === 'COLLECTOR' ? 'Authorized personnel only. Use your assigned collector account.' : 'Sign in to schedule pickups and view your rewards.'}</p>
           {!supabase && <p role="alert" className="error">Sign-in is awaiting Supabase configuration.</p>}
           {error && <p role="alert" className="error">{error}</p>}
           {notice && <p role="status" className="notice">{notice}</p>}
@@ -70,9 +82,10 @@ function AuthForm({ register = false }: { register?: boolean }) {
               {busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} {busy ? <LoaderCircle className="spin" size={17}/> : <ArrowRight size={17}/>}
             </button>
           </form>
-          <p>{register ? 'Already registered? ' : 'New to EcoLoop? '}
-            <Link to={register ? '/login' : '/register'}>{register ? 'Sign in' : 'Register a household'}</Link>
-          </p>
+          {role === 'HOUSEHOLD' && <p>{register ? 'Already registered? ' : 'New to EcoLoop? '}
+            <Link to={register ? portals.HOUSEHOLD.path : '/register/household'}>{register ? 'Household sign in' : 'Register as Household'}</Link>
+          </p>}
+          <p className="portal-back"><Link to="/login">Back to portal selection</Link></p>
         </section>
       </main>
     </>
@@ -80,10 +93,11 @@ function AuthForm({ register = false }: { register?: boolean }) {
 }
 
 function ConfirmEmail() {
-  const { session } = useAuth();
-  if (session === undefined) return <Status>Checking your confirmation…</Status>;
+  const { session, loading, error, retry } = useAuth();
+  if (loading) return <Status>Checking your confirmation…</Status>;
+  if (error) return <Status><p role="alert">{error}</p><button onClick={retry}>Retry</button><Logout/></Status>;
   if (session) return <Navigate to="/dashboard" replace />;
-  return <Status>This link did not open a session. If you confirmed your email, sign in to continue. <Link to="/login">Sign in</Link></Status>;
+  return <Status>This link did not open a session. If you confirmed your email, sign in to continue. <Link to="/login/household">Household sign in</Link></Status>;
 }
 
 function Status({ children }: { children: React.ReactNode }) {
@@ -127,8 +141,11 @@ export default function App() {
   return (
     <BrowserRouter><AuthProvider><Routes>
       <Route path="/" element={<Landing />} />
-      <Route path="/login" element={<AuthForm key="login" />} />
-      <Route path="/register" element={<AuthForm key="register" register />} />
+      <Route path="/login" element={<PortalSelection />} />
+      {(Object.keys(portals) as Role[]).map(role =>
+        <Route key={role} path={portals[role].path} element={<AuthForm key={role} role={role}/>}/>)}
+      <Route path="/register" element={<Navigate to="/register/household" replace/>} />
+      <Route path="/register/household" element={<AuthForm key="register" role="HOUSEHOLD" register/>} />
       <Route path="/auth/confirm" element={<ConfirmEmail />} />
       <Route path="/dashboard" element={<Protect />} />
       {Object.entries(dashboardPaths).map(([role, path]) =>

@@ -68,7 +68,7 @@ After setting up Supabase and applying the approved migration, register a househ
 | `GET /api/collector/me` | Collector's own service area |
 | `GET /api/admin/me` | Administrator's own profile |
 
-Registration, confirmation, sign-in, and sign-out use Supabase Auth. Express verifies access tokens with Supabase and uses the database role for authorization. The first authenticated profile request creates the household profile and empty wallet atomically.
+At `/login`, select the household, collector, or administrator portal. Each form uses Supabase Auth and checks the database role through `POST /api/auth/portals/household`, `/collector`, or `/admin` under the same prefix before persisting the session. Staff portal checks and `GET /api/auth/me` only read existing profiles. Confirmed household registrations initialize a household profile and empty wallet atomically through the household endpoint. Public registration is at `/register/household`; older `/register` links redirect there.
 
 See [known security issues](docs/KNOWN_SECURITY_ISSUES.md) for the existing dependency notes.
 

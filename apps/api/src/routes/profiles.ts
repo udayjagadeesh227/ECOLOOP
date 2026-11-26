@@ -7,6 +7,15 @@ import { collectorProfile, householdProfile } from '../services/profiles.js';
 
 export function profileRoutes(verify?: Parameters<typeof requireAuthentication>[0]) {
   const router = Router();
+  for (const role of ['HOUSEHOLD', 'COLLECTOR', 'ADMIN'] as const) {
+    router.post('/auth/portals/' + role.toLowerCase(), requireAuthentication(verify, role === 'HOUSEHOLD'), (_req, res) => {
+      const profile = currentProfile(res);
+      if (profile.role !== role) {
+        throw new HttpError(403, 'Your account belongs to a different portal. Return to portal selection and choose the one for your role.');
+      }
+      res.json({ profile });
+    });
+  }
   router.use(requireAuthentication(verify));
 
   router.get('/auth/me', (_request, response) => {

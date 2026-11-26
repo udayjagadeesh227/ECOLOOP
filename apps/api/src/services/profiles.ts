@@ -5,7 +5,8 @@ import { Prisma } from '../generated/prisma/client.js';
 const select = { id: true, name: true, email: true, role: true } as const;
 export type Profile = Prisma.UserGetPayload<{ select: typeof select }>;
 
-export async function resolveProfile(identity: Identity): Promise<Profile> {
+type ProfileIdentity = Pick<Identity, 'id' | 'email' | 'email_confirmed_at' | 'is_anonymous' | 'user_metadata'>;
+export async function resolveProfile(identity: ProfileIdentity, allowHouseholdSignup = false): Promise<Profile> {
   const email = identity.email?.toLowerCase();
   if (!email || !identity.email_confirmed_at || identity.is_anonymous) {
     throw new HttpError(403, 'A confirmed email is required.');
@@ -15,7 +16,13 @@ export async function resolveProfile(identity: Identity): Promise<Profile> {
   const existing = await prisma.user.findUnique({ where: { id: identity.id }, select });
   if (existing) return existing;
 
-  const displayName = identity.user_metadata.name;
+  const displayName = identity.user_metadata?.name;
+  // Earlier public registrations supplied a name before the signup marker existed.
+  const householdSignup = identity.user_metadata?.ecoloop_signup === 'household'
+    || (typeof displayName === 'string' && displayName.trim().length > 0);
+  if (!allowHouseholdSignup || !householdSignup) {
+    throw new HttpError(403, 'This account has no EcoLoop profile. Staff accounts must be provisioned by an administrator.');
+  }
   const name = typeof displayName === 'string' ? displayName.trim().slice(0, 100) : '';
   try {
     return await prisma.user.create({

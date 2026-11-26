@@ -53,7 +53,8 @@ function Sections({ section, role, data, mutate }: { section: string; role: Role
     case 'Waste reward rates': return <><Form label="Set new rate" submit={f => mutate('/rates', Object.fromEntries(f))}>
       <label>Waste category<select name="kind"><option>DRY</option><option>WET</option></select></label>
       <label>Points per kg<input required name="pointsPerKg" type="number" min="0" max="1000" step="0.001"/></label></Form>
-      <h2>Rate history</h2>{data.rates.length ? <DataTable caption="Rate history" headings={['Category', 'Points per kg', 'Effective from']}>{data.rates.map(r => <tr key={r.id}><th scope="row">{r.category.kind}</th><td>{r.pointsPerKg}</td><td>{dateTime(r.effectiveAt)}</td></tr>)}</DataTable> : <Empty/>}</>;
+      <h2>Rate history</h2>{data.rates.length ? <DataTable caption="Rate history" headings={['Category', 'Points per kg', 'Effective from']}
+        rows={data.rates.map(r => ({id:r.id, cells:[r.category.kind,r.pointsPerKg,dateTime(r.effectiveAt)]}))}/> : <Empty/>}</>;
     case 'Households': case 'Collectors': return <People data={data} section={section} mutate={mutate}/>;
     case 'My bookings': return <><h3>Upcoming</h3><Bookings rows={data.bookings.filter(p => open(p) && +new Date(p.scheduledAt) > Date.now()).reverse()} role={role} data={data} mutate={mutate}/>
       <h3>Previous and closed</h3><Bookings rows={data.bookings.filter(p => !open(p) || +new Date(p.scheduledAt) <= Date.now())} role={role} data={data} mutate={mutate}/></>;

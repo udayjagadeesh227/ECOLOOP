@@ -17,6 +17,18 @@ export function SectionLink({ section, children }: { section: string; children: 
 export function Metric({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: ReactNode }) {
   return <article className="metric"><span className="icon-tile"><Icon size={18}/></span><span>{label}</span><strong>{value}</strong></article>;
 }
-export function DataTable({caption, headings, children}: {caption: string; headings: string[]; children: ReactNode}) {
-  return <div className="table-wrap" role="region" tabIndex={0} aria-label={caption}><table><caption className="sr-only">{caption}</caption><thead><tr>{headings.map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+export function DataTable({caption, headings, rows}: {
+  caption: string; headings: string[]; rows: {id: string; cells: ReactNode[]}[];
+}) {
+  return <div className="table-wrap"><table>
+    <caption className="sr-only">{caption}</caption>
+    <thead><tr>{headings.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+    <tbody>{rows.map(row => <tr key={row.id}>
+      <th scope="row">{row.cells[0]}</th>
+      {row.cells.slice(1).map((cell, i) => <td key={headings[i+1]}>
+        <span className="mobile-label" aria-hidden="true">{headings[i+1]}</span>
+        <div>{cell}</div>
+      </td>)}
+    </tr>)}</tbody>
+  </table></div>;
 }

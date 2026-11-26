@@ -60,7 +60,14 @@ test('isolated PostgreSQL workflow, role boundaries and concurrent credits', asy
       } });
     }
     const { createApp } = await import('../src/app.js');
-    const server = createApp(async token => {assert(users[token]);return users[token];}).listen(0,'127.0.0.1');
+    const { resolveProfile } = await import('../src/services/profiles.js');
+    const newcomer = { id: randomUUID(), email: 'new@example.invalid', email_confirmed_at: new Date().toISOString(),
+      user_metadata: { name: 'New household', ecoloop_signup: 'household' } };
+    const server = createApp(async (token, allowSignup) => {
+      if (token === 'new') return resolveProfile(newcomer, allowSignup);
+      assert(users[token]);
+      return users[token];
+    }).listen(0,'127.0.0.1');
     await once(server,'listening');
     const listen = server.address();
     assert(listen && typeof listen==='object');
@@ -77,6 +84,19 @@ test('isolated PostgreSQL workflow, role boundaries and concurrent credits', asy
       return json;
     }
     try {
+      for (const [account, role] of Object.entries({home:'household', driver:'collector', staff:'admin'})) {
+        for (const portal of ['household','collector','admin']) {
+          await request(account,'auth/portals/'+portal,{},portal===role?200:403);
+        }
+      }
+      await request('new','auth/portals/collector',{},403);
+      await request('new','auth/portals/admin',{},403);
+      await request('new','auth/me',undefined,403);
+      assert.equal(await prisma.user.count({where:{id:newcomer.id}}),0);
+      await request('new','auth/portals/household',{});
+      await request('new','auth/portals/household',{});
+      assert.equal((await prisma.user.findUniqueOrThrow({where:{id:newcomer.id}})).role,'HOUSEHOLD');
+      assert.equal(await prisma.rewardWallet.count({where:{householdId:newcomer.id}}),1);
       await request('home','admin/workspace',undefined,403);
       await request('driver','admin/rates',{kind:'DRY',pointsPerKg:99},403);
       await request('staff','admin/collectors/'+users.driver.id+'/area',{areaId:area.id});

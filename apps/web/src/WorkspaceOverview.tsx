@@ -10,12 +10,12 @@ export const openBooking = (p: Booking) => !['COMPLETED','MISSED','CANCELLED'].i
 export function Records({bookings,limit}: {bookings: Booking[]; limit?: number}) {
   const sorted = bookings.filter(b=>b.assignment?.collection).sort((a,b)=>b.assignment!.collection!.collectedAt.localeCompare(a.assignment!.collection!.collectedAt));
   if (!sorted.length) return <Empty>Completed collections will appear here.</Empty>;
-  return <DataTable caption="Completed collections" headings={['Household','Collected','Waste recorded','Points']}>{sorted.slice(0,limit).map(b=>{
+  return <DataTable caption="Completed collections" headings={['Household','Collected','Waste recorded','Points']} rows={sorted.slice(0,limit).map(b=>{
     const r=b.assignment!.collection!;
-    return <tr key={b.id}><th scope="row">{b.address.household.user.name}</th><td>{dateTime(r.collectedAt)}</td>
-      <td>{r.weights.map(w=><div key={w.category.kind}>{w.category.kind.toLowerCase()} · {w.kilograms} kg <small>at {w.rate.pointsPerKg} pts/kg</small></div>)}</td>
-      <td>{r.rewardCredit?.points ?? 0}</td></tr>;
-  })}</DataTable>;
+    return { id: b.id, cells: [b.address.household.user.name, dateTime(r.collectedAt),
+      r.weights.map(w=><div key={w.category.kind}>{w.category.kind.toLowerCase()} · {w.kilograms} kg <small>at {w.rate.pointsPerKg} pts/kg</small></div>),
+      r.rewardCredit?.points ?? 0] };
+  })}/>;
 }
 export function Notifications({data}: {data: Workspace}) {
   return data.notifications.length ? <ul className="notification-list">{data.notifications.map(n=><li key={n.id}><span className="icon-tile"><Bell size={18}/></span><div><h3>{n.title}</h3><p>{n.message}</p><small>{dateTime(n.createdAt)}</small></div></li>)}</ul> : <Empty>Collection updates will appear here.</Empty>;
@@ -25,14 +25,17 @@ export function People({data, section, mutate}: {data:Workspace;section:string;m
   const collector=section==='Collectors';
   const rows=data.people.filter(p=>p.role===(collector?'COLLECTOR':'HOUSEHOLD') && (p.name+' '+p.email).toLowerCase().includes(term.trim().toLowerCase()));
   return <><label className="search-field"><Search size={17}/><input aria-label={'Search '+section.toLowerCase()} type="search" placeholder="Search name or email" value={term} onChange={e=>setTerm(e.target.value)}/></label>
-    {rows.length ? <DataTable caption={section} headings={collector?['Collector','Email','Service area']:['Household','Email']}>{rows.map(p=><tr key={p.id}><th scope="row">{p.name}</th><td>{p.email}</td>
-      {collector && <td><Form label="Save area" submit={f=>mutate('/collectors/'+p.id+'/area',Object.fromEntries(f))}><label className="sr-only" htmlFor={'area-'+p.id}>Service area for {p.name}</label>
-        <select id={'area-'+p.id} required name="areaId" defaultValue={p.collector?.serviceAreaId ?? ''}><AreaOptions areas={data.areas}/></select></Form></td>}</tr>)}</DataTable> : <Empty>{term?'No matches. Try another name or email.':'No registered '+section.toLowerCase()+' yet.'}</Empty>}</>;
+    {rows.length ? <DataTable caption={section} headings={collector?['Collector','Email','Service area']:['Household','Email']} rows={rows.map(p => {
+      const areaForm = <Form label="Save area" submit={f=>mutate('/collectors/'+p.id+'/area',Object.fromEntries(f))}><label className="sr-only" htmlFor={'area-'+p.id}>Service area for {p.name}</label>
+        <select id={'area-'+p.id} required name="areaId" defaultValue={p.collector?.serviceAreaId ?? ''}><AreaOptions areas={data.areas}/></select></Form>;
+      return {id:p.id, cells:collector ? [p.name, p.email, areaForm] : [p.name, p.email]};
+    })}/> : <Empty>{term?'No matches. Try another name or email.':'No registered '+section.toLowerCase()+' yet.'}</Empty>}</>;
 }
 export function Ledger({data}: {data:Workspace}) {
   return <>{data.home && <div className="wallet-summary"><Wallet size={22}/><div>Available balance<strong>{data.home.wallet?.balance ?? 0} points</strong></div></div>}
-    {data.transactions.length ? <DataTable caption="Reward transactions" headings={['Household','Transaction','Recorded','Points']}>{data.transactions.map(t=><tr key={t.id}>
-      <th scope="row">{t.wallet.household.user.name}</th><td className="capitalize">{t.kind.replaceAll('_',' ').toLowerCase()}</td><td>{dateTime(t.createdAt)}</td><td>{t.points}</td></tr>)}</DataTable> : <Empty>Your reward transactions will appear after a collection.</Empty>}</>;
+    {data.transactions.length ? <DataTable caption="Reward transactions" headings={['Household','Transaction','Recorded','Points']}
+      rows={data.transactions.map(t=>({id:t.id,cells:[t.wallet.household.user.name, t.kind.replaceAll('_',' ').toLowerCase(), dateTime(t.createdAt), t.points]}))}/> :
+      <Empty>Your reward transactions will appear after a collection.</Empty>}</>;
 }
 export function Overview({data,role}: {data:Workspace;role:Role}) {
   const upcoming=data.bookings.filter(openBooking).filter(b=>Date.parse(b.scheduledAt)>=Date.now()).sort((a,b)=>a.scheduledAt.localeCompare(b.scheduledAt))[0];

@@ -13,12 +13,12 @@ export function Landing() {
   return <><header className="public-bar"><div className="public-header wrap"><Brand/>
     <nav className="site-links" aria-label="About EcoLoop"><a href="#how">How it works</a><a href="#features">Features</a></nav>
     <nav className="account-links" aria-label="Account">{!session && <Link to="/login">Sign in</Link>}
-      <Link className="button" to={session ? '/dashboard' : '/register'}>{session ? 'Open dashboard' : 'Register'} <ArrowRight size={16}/></Link></nav>
+      <Link className="button" to={session ? '/dashboard' : '/register/household'}>{session ? 'Open dashboard' : 'Register'} <ArrowRight size={16}/></Link></nav>
   </div></header>
   <main><section className="hero wrap"><div className="hero-copy">
     <h1>Turn Waste<br/><em>into Worth.</em></h1>
     <p>Schedule household waste pickups, track your collections, and earn points for the waste you sort.</p>
-    <div className="actions"><Link className="button" to={session ? '/dashboard' : '/register'}>{session ? 'Open dashboard' : 'Register your household'}<ArrowRight size={17}/></Link>
+    <div className="actions"><Link className="button" to={session ? '/dashboard' : '/register/household'}>{session ? 'Open dashboard' : 'Register your household'}<ArrowRight size={17}/></Link>
       {!session && <Link className="button secondary" to="/login">Sign in</Link>}</div>
   </div><img className="hero-photo" src="/media/household-recycling.webp" width="1100" height="733" alt="Two green recycling bins beside flattened cardboard outside a home"/></section>
   <section id="how" className="section-band"><div className="wrap"><h2>How EcoLoop works</h2><div className="step-grid">{steps.map(({icon:Icon,title,detail},i)=>

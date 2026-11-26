@@ -15,8 +15,9 @@ export const dashboardPaths = {
 export type Role = keyof typeof dashboardPaths;
 type Profile = { id: string; name: string; email: string; role: Role };
 
-export async function api<T>(path: string, token: string, signal: AbortSignal): Promise<T> {
+export async function api<T>(path: string, token: string, signal: AbortSignal, method = 'GET'): Promise<T> {
   const response = await fetch(`/api${path}`, {
+    method,
     headers: { Authorization: `Bearer ${token}` },
     signal,
   });
@@ -25,6 +26,36 @@ export async function api<T>(path: string, token: string, signal: AbortSignal): 
     throw new Error(body?.message ?? 'EcoLoop could not reach the API.');
   }
   return response.json() as Promise<T>;
+}
+
+export async function signInToPortal(role: Role, email: string, password: string, signal: AbortSignal) {
+  if (!supabase) throw new Error('Supabase sign-in is unavailable.');
+  // Keep the candidate session out of storage, other tabs and dashboard listeners until verified.
+  const candidate = createClient(url, key, { auth: {
+    storageKey: 'ecoloop-portal-' + crypto.randomUUID(), persistSession: false,
+    detectSessionInUrl: false, autoRefreshToken: false,
+  } });
+  let signedIn = false;
+  let accepted = false;
+  try {
+    const { data, error } = await candidate.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    signedIn = true;
+    const { profile } = await api<{profile: Profile}>('/auth/portals/' + role.toLowerCase(), data.session.access_token, signal, 'POST');
+    if (profile.role !== role || profile.id !== data.user.id) throw new Error('This account does not match the selected portal.');
+    signal.throwIfAborted();
+    const result = await supabase.auth.setSession({
+      access_token: data.session.access_token, refresh_token: data.session.refresh_token,
+    });
+    if (result.error) throw result.error;
+    accepted = true;
+  } finally {
+    try {
+      if (signedIn && !accepted) await candidate.auth.signOut({ scope: 'local' });
+    } finally {
+      await candidate.auth.dispose();
+    }
+  }
 }
 
 const AuthContext = createContext<{
@@ -49,7 +80,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
-    void api<{ profile: Profile }>('/auth/me', token, controller.signal).then(
+    const signup = ['/auth/confirm', '/register/household'].includes(window.location.pathname.replace(/\/$/, ''));
+    void api<{ profile: Profile }>(signup ? '/auth/portals/household' : '/auth/me', token, controller.signal, signup ? 'POST' : 'GET').then(
       ({ profile }) => { if (!controller.signal.aborted) setResult({ token, attempt, profile }); },
       (error: Error) => {
         if (!controller.signal.aborted) setResult({ token, attempt, error: error.message });

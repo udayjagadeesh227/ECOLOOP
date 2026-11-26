@@ -1,5 +1,6 @@
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
 import { Scanner } from './Scanner';
+import { SectionLink } from './ui';
 import { dateTime, type Area, type Booking, type Mutate, type Workspace } from './workflow-types';
 
 export function Form({ children, submit, label }: { children: ReactNode; submit: (data: FormData) => Promise<unknown>; label: string }) {
@@ -21,21 +22,24 @@ export function Profile({ data, mutate }: { data: Workspace; mutate: Mutate }) {
   const { home, address } = data;
   return <Form label="Save profile" submit={f => mutate('/profile', Object.fromEntries(f))}>
     <p>{home?.user.email}</p>
-    <label>Household name<input name="name" required defaultValue={home?.user.name} /></label>
-    <label>Contact number<input type="tel" name="phone" required defaultValue={home?.phone ?? ''} /></label>
-    <label>Street address<input name="line1" required defaultValue={address?.line1} /></label>
-    <label>City<input name="city" required defaultValue={address?.city} /></label>
-    <label>Postal code<input name="postalCode" inputMode="numeric" pattern="[0-9]{6}" required defaultValue={address?.postalCode} /></label>
+    <label>Household name<input name="name" autoComplete="name" maxLength={100} required defaultValue={home?.user.name} /></label>
+    <label>Contact number<input type="tel" name="phone" autoComplete="tel" maxLength={20} required defaultValue={home?.phone ?? ''} /></label>
+    <label>Street address<input name="line1" autoComplete="address-line1" maxLength={250} required defaultValue={address?.line1} /></label>
+    <label>City<input name="city" autoComplete="address-level2" required defaultValue={address?.city} /></label>
+    <label>Postal code<input name="postalCode" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required defaultValue={address?.postalCode} /></label>
     <label>Service area<select name="areaId" required defaultValue={address?.areaId}><AreaOptions areas={data.areas}/></select></label>
   </Form>;
 }
 export function ScheduleForm({ data, mutate, booking }: { data: Workspace; mutate: Mutate; booking?: Booking }) {
   const [extra, setExtra] = useState(booking?.additional ?? false);
   const options = extra ? data.extraSlots : data.regularSlots;
-  if (!data.address) return <p>Save your address and service area in Profile first.</p>;
+  if (!data.address) return <section className="panel"><h2>Add your pickup address</h2>
+    <p>Your address and service area determine which pickup slots are available.</p>
+    <SectionLink section="Profile">Complete your profile</SectionLink></section>;
   return <Form label={booking ? 'Confirm reschedule' : 'Confirm pickup'} submit={f => mutate(booking ? '/pickups/' + booking.id + '/reschedule' : '/pickups', {
     additional: extra, scheduledAt: f.get('slot'), dry: f.get('waste') !== 'WET', wet: f.get('waste') !== 'DRY',
   })}>
+    <p><strong>Pickup address</strong><br/>{data.address.line1}, {data.address.city} {data.address.postalCode}</p>
     <label>Pickup type<select value={extra ? 'extra' : 'regular'} onChange={e => setExtra(e.target.value === 'extra')}>
       <option value="regular">Regular · alternate days</option><option value="extra">Additional pickup</option></select></label>
     <label>Waste categories<select name="waste" defaultValue={!booking || booking.dry && booking.wet ? 'BOTH' : booking.dry ? 'DRY' : 'WET'}>
@@ -52,9 +56,9 @@ export function CollectionForm({ booking, mutate }: { booking: Booking; mutate: 
     qrIdentifier: qr.trim(), dryKg: f.get('dryKg') ?? '0', wetKg: f.get('wetKg') ?? '0',
   })}>
     {scan ? <Scanner onScan={scanned} close={() => setScan(false)}/> : <button type="button" onClick={() => setScan(true)}>Scan household QR</button>}
-    <label>Household QR identifier<input required value={qr} onChange={e => setQr(e.target.value)} placeholder="Scan or enter identifier" /></label>
+    <label>Household QR identifier<input required autoCapitalize="none" spellCheck={false} value={qr} onChange={e => setQr(e.target.value)} placeholder="Scan or enter identifier" /></label>
     {(['dry','wet'] as const).filter(kind => booking[kind]).map(kind => <label key={kind}>{kind === 'dry' ? 'Dry' : 'Wet'} waste (kg)
-      <input type="number" min="0" step="0.001" required defaultValue="0" name={kind + 'Kg'}/></label>)}
+      <input type="number" inputMode="decimal" min="0" step="0.001" required defaultValue="0" name={kind + 'Kg'}/></label>)}
   </Form>;
 }
 export function AreaForm({ area, mutate }: { area?: Area; mutate: Mutate }) {
