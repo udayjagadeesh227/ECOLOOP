@@ -3,6 +3,7 @@ import { Prisma, type PickupStatus } from '../generated/prisma/client.js';
 import { currentProfile, requireRole } from '../middleware/authorization.js';
 import { route } from '../http.js';
 import { benefits } from './benefits.js';
+import { tracking } from './tracking.js';
 import { workspace, statuses } from '../services/workspaces.js';
 import { assign, cancel, collectAction, saveProfile, schedulePickup, transact, type Input } from '../services/operations.js';
 import { field, quantity, requireValue, uuid } from '../services/pickup-rules.js';
@@ -32,6 +33,8 @@ export function workflows() {
     }));
   }
   router.use(express.json({ limit: '16kb' }));
+  router.post('/admin/collectors',route(async(req,res)=>{const {addCollector}=await import('../services/collectors.js');await addCollector(currentProfile(res).id,req.body ?? {});res.status(201).json({ok:true});}));
+  router.use(tracking());
   router.use(benefits());
   type Tx = Prisma.TransactionClient;
   function post(path: string, action: (db: Tx, actor: string, body: Input, req: Request) => Promise<unknown>) {

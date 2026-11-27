@@ -34,6 +34,8 @@ npm.cmd run dev:web -- -- --strictPort
 
 Open `http://localhost:5173`. The Vite development server forwards `/api` to Express on port 3001. Set `PORT=3001` for this local setup.
 
+If a newly added dashboard section shows “Route not found,” check which EcoLoop process owns port 3001. A running `node apps/api/dist/server.js` keeps its loaded routes even after a successful build. Stop that instance and start the API with `npm.cmd run dev:api` to watch source changes. Run one Vite instance on port 5173. The health endpoint also exists in older builds, so confirm the fix by opening the affected section after signing in.
+
 ## Provision collector and administrator accounts after migration
 
 1. In the same Supabase project, open **Authentication → Users → Add user → Create new user**. Create a fresh email/password account with **Auto Confirm User** selected. Use distinct accounts for the collector and administrator.

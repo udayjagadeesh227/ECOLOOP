@@ -20,7 +20,7 @@ export async function resolveProfile(identity: ProfileIdentity, allowHouseholdSi
   // Earlier public registrations supplied a name before the signup marker existed.
   const householdSignup = identity.user_metadata?.ecoloop_signup === 'household'
     || (typeof displayName === 'string' && displayName.trim().length > 0);
-  if (!allowHouseholdSignup || !householdSignup) {
+  if (!allowHouseholdSignup || !householdSignup || ('app_metadata' in identity && (identity.app_metadata as Identity['app_metadata'])?.ecoloop_collector)) {
     throw new HttpError(403, 'This account has no EcoLoop profile. Staff accounts must be provisioned by an administrator.');
   }
   const name = typeof displayName === 'string' ? displayName.trim().slice(0, 100) : '';

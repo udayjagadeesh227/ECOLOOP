@@ -31,7 +31,15 @@ export async function workspace(user: Profile, filter: Prisma.PickupBookingWhere
   ]);
   const occupied = new Set(bookings.filter(p => p.status !== 'CANCELLED').map(p => p.scheduledAt.toISOString()));
   const available = (additional: boolean) => address ? slots(address.area, additional).filter(slot => !occupied.has(slot)) : [];
-  return { areas, bookings, people, rates, transactions, home, address, collector, notifications, pendingRedemptions, regularSlots: available(false), extraSlots: available(true) };
+  const rescheduleSlots: Record<string,{regular:string[];extra:string[]}>={};
+  if(household) for(const booking of bookings.filter(b=>b.status==='BOOKED' && b.address.areaId!==address?.areaId)){
+    const original=areas.find(a=>a.id===booking.address.areaId);
+    if(original && !rescheduleSlots[original.id]){
+      const free=(additional:boolean)=>slots(original,additional).filter(s=>!occupied.has(s));
+      rescheduleSlots[original.id]={regular:free(false),extra:free(true)};
+    }
+  }
+  return { areas, bookings, people, rates, transactions, home, address, collector, notifications, pendingRedemptions,rescheduleSlots, regularSlots: available(false), extraSlots: available(true) };
 }
 
 export const statuses: PickupStatus[] = ['BOOKED','ASSIGNED','ACCEPTED','IN_PROGRESS','COMPLETED','MISSED','CANCELLED'];

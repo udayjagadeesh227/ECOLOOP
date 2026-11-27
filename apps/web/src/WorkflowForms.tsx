@@ -1,4 +1,5 @@
-import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useState, type FormEvent, type ReactNode } from 'react';
+const LocationPicker=lazy(()=>import('./PickupMap'));
 import { Scanner } from './Scanner';
 import { SectionLink } from './ui';
 import { dateTime, type Area, type Booking, type Mutate, type Workspace } from './workflow-types';
@@ -20,8 +21,10 @@ export function AreaOptions({ areas }: { areas: Area[] }) {
 }
 export function Profile({ data, mutate }: { data: Workspace; mutate: Mutate }) {
   const { home, address } = data;
-  return <Form label="Save profile" submit={f => mutate('/profile', Object.fromEntries(f))}>
-    <p>{home?.user.email}</p>
+  const [map,setMap]=useState(false);
+  return <Form label="Save profile" submit={f => mutate('/profile', {...Object.fromEntries(f),...(f.has('latitude')&&{latitude:Number(f.get('latitude')),longitude:Number(f.get('longitude'))})})}>
+    <p>{home?.user.email}</p><button type="button" onClick={()=>setMap(!map)}>{map?'Close pickup map':'Set pickup location'}</button>
+    {map&&<Suspense fallback={<p>Loading map…</p>}><LocationPicker/></Suspense>}
     <label>Household name<input name="name" autoComplete="name" maxLength={100} required defaultValue={home?.user.name} /></label>
     <label>Contact number<input type="tel" name="phone" autoComplete="tel" maxLength={20} required defaultValue={home?.phone ?? ''} /></label>
     <label>Street address<input name="line1" autoComplete="address-line1" maxLength={250} required defaultValue={address?.line1} /></label>
@@ -32,14 +35,16 @@ export function Profile({ data, mutate }: { data: Workspace; mutate: Mutate }) {
 }
 export function ScheduleForm({ data, mutate, booking }: { data: Workspace; mutate: Mutate; booking?: Booking }) {
   const [extra, setExtra] = useState(booking?.additional ?? false);
-  const options = extra ? data.extraSlots : data.regularSlots;
-  if (!data.address) return <section className="panel"><h2>Add your pickup address</h2>
+  const address=booking?.address ?? data.address;
+  const original=booking&&booking.address.areaId!==data.address?.areaId;
+  const options = original ? (data.rescheduleSlots?.[booking.address.areaId]?.[extra?'extra':'regular']??[]) : extra ? data.extraSlots : data.regularSlots;
+  if (!address) return <section className="panel"><h2>Add your pickup address</h2>
     <p>Your address and service area determine which pickup slots are available.</p>
     <SectionLink section="Profile">Complete your profile</SectionLink></section>;
   return <Form label={booking ? 'Confirm reschedule' : 'Confirm pickup'} submit={f => mutate(booking ? '/pickups/' + booking.id + '/reschedule' : '/pickups', {
     additional: extra, scheduledAt: f.get('slot'), dry: f.get('waste') !== 'WET', wet: f.get('waste') !== 'DRY',
   })}>
-    <p><strong>Pickup address</strong><br/>{data.address.line1}, {data.address.city} {data.address.postalCode}</p>
+    <p><strong>Pickup address</strong><br/>{address.line1}, {address.city} {address.postalCode}</p>
     <label>Pickup type<select value={extra ? 'extra' : 'regular'} onChange={e => setExtra(e.target.value === 'extra')}>
       <option value="regular">Regular · alternate days</option><option value="extra">Additional pickup</option></select></label>
     <label>Waste categories<select name="waste" defaultValue={!booking || booking.dry && booking.wet ? 'BOTH' : booking.dry ? 'DRY' : 'WET'}>

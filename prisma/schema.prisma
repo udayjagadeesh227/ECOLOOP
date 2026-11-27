@@ -92,7 +92,29 @@ model HouseholdProfile {
   achievements HouseholdAchievement[]
 }
 
+model AddressPoint {
+  addressId String @id @db.Uuid
+  latitude Float
+  longitude Float
+  address HouseholdAddress @relation(fields:[addressId],references:[id])
+}
+
+model CollectorPosition {
+  collectorId String @id @db.Uuid
+  pickupId String @db.Uuid
+  sessionId String? @db.Uuid
+  assignmentTime DateTime
+  latitude Float?
+  longitude Float?
+  accuracy Float?
+  measuredAt DateTime?
+  updatedAt DateTime
+  collector CollectorProfile @relation(fields:[collectorId],references:[userId])
+  pickup PickupBooking @relation(fields:[pickupId],references:[id])
+}
+
 model HouseholdAddress {
+  point AddressPoint?
   id          String           @id @default(uuid()) @db.Uuid
   householdId String           @db.Uuid
   areaId      String           @db.Uuid
@@ -110,6 +132,7 @@ model HouseholdAddress {
 }
 
 model CollectorProfile {
+  position CollectorPosition?
   userId        String                @id @db.Uuid
   serviceAreaId String?               @db.Uuid
   user          User                  @relation(fields: [userId], references: [id])
@@ -140,6 +163,7 @@ model WastePointRate {
 }
 
 model PickupBooking {
+  positions CollectorPosition[]
   additional  Boolean               @default(false)
   dry         Boolean               @default(true)
   wet         Boolean               @default(true)

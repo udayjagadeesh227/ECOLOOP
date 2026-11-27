@@ -11,7 +11,7 @@ Phase 4 is tagged locally at `checkpoint-phase4` (`b65fc7c`). The Phase 5 checkp
 | Prisma 7.10.1 validation and generation, workspace TypeScript and production build | Passed |
 | Responsive dashboard and separate portal browser tests using local identity fixtures | Passed |
 | Collection-triggered awards; browser redemption, approval and fulfillment; browser complaint resolution | Passed |
-| Live Supabase and real-account acceptance | Awaiting migration approval |
+| Live Supabase and real-account acceptance | Migration and demo verified. Real-account walkthrough pending. See [recovery results](PHASE5-RECOVERY.md). |
 
 ## Changed files
 

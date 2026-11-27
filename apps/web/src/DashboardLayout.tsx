@@ -7,11 +7,12 @@ import { Award, Trophy, Gift, Target, Flame, MessageSquare, CalendarX } from 'lu
 import { adminBenefits, householdBenefits } from './Benefits';
 
 export const navigation = {
-  HOUSEHOLD: ['Overview','Schedule pickup','My bookings','My QR code','Collection history','Reward wallet',...householdBenefits,'Profile'],
-  COLLECTOR: ['Overview','Assigned pickups','Scan and record','Collection history'],
-  ADMIN: ['Overview','Households','Collectors','Service areas','Pickup management','Waste reward rates','Collection records','Reward transactions',...adminBenefits],
+  HOUSEHOLD: ['Overview','Schedule pickup','My bookings','Track My Collector','My QR code','Collection history','Reward wallet',...householdBenefits,'Profile'],
+  COLLECTOR: ['Overview','Assigned pickups','Pickup Navigation','Scan and record','Collection history'],
+  ADMIN: ['Overview','Households','Collectors','Live Collector Tracking','Service areas','Pickup management','Waste reward rates','Collection records','Reward transactions',...adminBenefits],
 };
 const icons: Record<string, LucideIcon> = {
+  'Track My Collector':MapPin,'Pickup Navigation':MapPin,'Live Collector Tracking':MapPin,
   'Monthly targets':Target, 'Collection streaks':Flame, Achievements:Award, Leaderboard:Trophy, 'Redeem rewards':Gift,
   'Redemption history':History, 'Complaints and feedback':MessageSquare, 'Target configuration':Target,
   'Achievement management':Award, 'Reward catalogue':Gift, 'Redemption requests':ClipboardList,

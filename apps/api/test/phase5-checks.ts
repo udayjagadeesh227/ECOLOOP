@@ -12,6 +12,15 @@ type Request = (actor:string,path:string,body?:Record<string,unknown>,expected?:
 
 export async function phase5Checks(t:TestContext, request:Request, walletId:string, collectorId:string) {
   const period=periodOf(), month=monthDate(period);
+  await t.test('registered household and administrator dashboard GET routes',async()=>{
+    const progress=await request('home','household/progress?month='+period);
+    assert(progress.target && progress.streak && Array.isArray(progress.achievements));
+    assert((await request('home','household/leaderboard?scope=month&month='+period)).own);
+    for(const path of ['rewards','redemptions','feedback','notifications'])
+      assert(Array.isArray(await request('home','household/'+path)),path);
+    for(const path of ['targets','achievements','rewards','redemptions','misses','feedback'])
+      assert(Array.isArray(await request('staff','admin/'+path)),path);
+  });
   const address=await prisma.householdAddress.findFirstOrThrow({where:{householdId:walletId}});
   const wallet=async()=>(await prisma.rewardWallet.findUniqueOrThrow({where:{householdId:walletId}})).balance;
   const product=await prisma.rewardProduct.findFirstOrThrow({where:{code:'sim-credit'}});

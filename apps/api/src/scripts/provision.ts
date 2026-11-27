@@ -20,16 +20,8 @@ try {
     const existing = await db.user.findUnique({ where: { id } });
     if (existing?.role === role) return;
     if (existing) throw new Error('This identity already has a different EcoLoop role. Use a fresh identity.');
-    await db.user.create({
-      data: {
-        id,
-        name,
-        email: identity.email.toLowerCase(),
-        role,
-        collector: role === 'COLLECTOR' ? { create: {} } : undefined,
-        auditLogs: { create: { action: 'PROVISION_ROLE', entityType: 'User', entityId: id, details: { role } } },
-      },
-    });
+    const { staffProfile } = await import('../services/collectors.js');
+    await staffProfile(db,id,identity.email,name,role,id);
   });
   console.log(`EcoLoop ${role} account is ready.`);
 } catch (error) {

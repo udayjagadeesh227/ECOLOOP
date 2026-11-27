@@ -9,6 +9,7 @@ export type Booking = {
   } | null} | null;
 };
 export type Workspace = {
+  rescheduleSlots?: Record<string,{regular:string[];extra:string[]}>;
   pendingRedemptions: number;
   collector: {serviceArea: {name: string} | null} | null;
   notifications: {id: string; title: string; message: string; createdAt: string}[];

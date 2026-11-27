@@ -43,10 +43,9 @@ fieldset {min-width:0;margin:0;padding:0;border:0}
 .wrap {width:min(1120px,calc(100% - 72px));margin-inline:auto}
 .public-bar,.public-footer {background:#fff;border-bottom:1px solid var(--border)}
 .public-header,.public-footer .wrap {display:flex;align-items:center;gap:24px;min-height:72px}
-.public-header>a:last-child:not(.brand),.account-links {margin-left:auto}
+.public-header>a:last-child:not(.brand) {margin-left:auto}
 .public-header nav {display:flex;align-items:center;gap:24px}
 .public-header .site-links {margin-left:auto}
-.public-header .account-links {margin-left:12px}
 .public-header a:not(.button,.brand),.public-footer a:not(.brand) {font-size:.9rem;text-decoration:none;font-weight:550}
 .public-header a:hover,.text-link:hover {text-decoration:underline}
 .brand {display:inline-flex;align-items:center;gap:9px;color:var(--forest);font-size:1.42rem;font-weight:760;letter-spacing:-.065em;text-decoration:none;white-space:nowrap}
@@ -186,8 +185,7 @@ td small {display:inline-block}
 @media(max-width:720px) {
   .wrap {width:calc(100% - 36px)}
   .public-header {min-height:64px;gap:12px}
-  .public-header .site-links {display:none}
-  .public-header .account-links {margin-left:auto;gap:14px}
+  .public-header .site-links {gap:12px}
   .hero {grid-template-columns:1fr;gap:22px;padding-block:32px}
   .hero-photo {max-height:280px}
   .step-grid,.features {grid-template-columns:1fr;gap:18px}

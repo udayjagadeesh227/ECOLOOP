@@ -71,6 +71,7 @@ test('isolated PostgreSQL workflows, migration compatibility and wallet integrit
       const { rows }=await client.query("SELECT count(*)::int AS total, bool_and(relrowsecurity) AS secured FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r'");
       assert.deepEqual(rows[0],{total:25,secured:true});
     });
+    await client.query(await readFile(new URL('../../../prisma/migrations/20261127000000_pickup_locations/migration.sql',import.meta.url),'utf8'));
     const { setupDemo } = await import('../src/scripts/demo.js');
     await setupDemo(); await setupDemo();
     assert.equal(await prisma.wastePointRate.count(),2);
@@ -184,6 +185,59 @@ test('isolated PostgreSQL workflows, migration compatibility and wallet integrit
       assert.equal((await prisma.rewardTransaction.findFirstOrThrow({where:{points:0}})).walletId,users.home.id);
       assert.equal((await prisma.rewardWallet.findUniqueOrThrow({where:{householdId:users.home.id}})).balance,15);
       await (await import('./phase5-checks.js')).phase5Checks(t,request,users.home.id,users.driver.id);
+      await t.test('immutable pickup pin and active, owned, expiring location sharing',async()=>{
+        const profile={name:'Test Home',phone:'9876500000',areaId:area.id,line1:'Example street',city:'Pune',postalCode:'411001'};
+        await request('home','household/profile',{...profile,latitude:91,longitude:0},400);
+        await request('home','household/profile',{...profile,latitude:18.5,longitude:73.8});
+        const pin=await request('home','household/pickup-location');
+        const row=await prisma.pickupBooking.create({data:{addressId:pin.addressId,scheduledAt:new Date(),status:'ACCEPTED',assignment:{create:{collectorId:users.driver.id}}}});
+        await request('home','household/profile',{...profile,latitude:19,longitude:73});
+        const ids={sessionId:randomUUID(),pickupId:row.id},path='collector/tracking/';
+        const lookup=async()=> (await request('home','household/tracking')).pickups.find((p:{id:string})=>p.id===row.id);
+        assert.equal((await lookup()).destination.latitude,18.5);
+        await request('home',path+'start',ids,403);await request('other',path+'start',ids,404);
+        await request('driver',path+'start',ids);
+        const fix={...ids,latitude:18.51,longitude:73.81,accuracy:10,timestamp:Date.now()};
+        await request('driver',path+'update',{...fix,accuracy:-1},400);
+        await request('driver',path+'update',{...fix,timestamp:0},400);
+        await request('driver',path+'update',fix);await request('driver',path+'update',fix,429);
+        assert.equal((await lookup()).state,'Live');
+        assert(!(await request('neighbor','household/tracking')).pickups.some((p:{id:string})=>p.id===row.id));
+        await prisma.collectorPosition.update({where:{collectorId:users.driver.id},data:{measuredAt:new Date(Date.now()-60000)}});
+        assert.equal((await lookup()).state,'Stale');assert.equal((await lookup()).location,null);
+        await prisma.pickupBooking.update({where:{id:row.id},data:{status:'COMPLETED'}});
+        assert.equal(await lookup(),undefined);
+        await request('driver',path+'stop',ids);
+        const stopped=await prisma.collectorPosition.findUniqueOrThrow({where:{collectorId:users.driver.id}});
+        assert.equal(stopped.sessionId,null);assert.equal(stopped.latitude,null);
+        const enabled=await client.query("SELECT count(*)::int n FROM pg_class WHERE relname IN ('AddressPoint','CollectorPosition') AND relrowsecurity");
+        assert.equal(enabled.rows[0].n,2);
+      });
+      await t.test('collector provisioning, role gate, duplicates and partial retry',async()=>{
+        await client.query('CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY,email text UNIQUE,raw_app_meta_data jsonb,email_confirmed_at timestamp DEFAULT now(),is_anonymous boolean DEFAULT false)');
+        const {addCollector}=await import('../src/services/collectors.js');
+        const input={name:'Collector fixture',email:'collector-a@example.invalid',phone:'9999999999',areaId:area.id,password:randomUUID()};
+        await request('home','admin/collectors',input,403);
+        await request('driver','admin/collectors',input,403);
+        await request('staff','admin/collectors',{...input,role:'ADMIN'},400);
+        const id=randomUUID();
+        await assert.rejects(addCollector(users.staff.id,input,async(email,_password,details)=>{
+          await client.query('INSERT INTO auth.users VALUES ($1,$2,$3)',[id,email,{ecoloop_collector:details}]);
+          throw new Error('Simulated lost response');
+        }));
+        await request('staff','admin/collectors',input,201);
+        await request('staff','admin/collectors',input,409);
+        assert.equal((await prisma.user.findUniqueOrThrow({where:{id}})).role,'COLLECTOR');
+        assert.equal((await prisma.collectorProfile.findUniqueOrThrow({where:{userId:id}})).serviceAreaId,area.id);
+        assert.equal(await prisma.auditLog.count({where:{actorId:users.staff.id,entityId:id}}),1);
+        const fresh=randomUUID();
+        await addCollector(users.staff.id,{...input,email:'second@example.invalid'},async(email,password,details)=>{
+          assert.equal(password,input.password);
+          await client.query('INSERT INTO auth.users(id,email,raw_app_meta_data) VALUES ($1,$2,$3)',[fresh,email,{ecoloop_collector:details}]);
+          return fresh;
+        });
+        assert.equal((await prisma.collectorProfile.findUniqueOrThrow({where:{userId:fresh}})).serviceAreaId,area.id);
+      });
     } finally {
       await new Promise(resolve => server.close(resolve));
     }

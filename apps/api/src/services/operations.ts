@@ -4,6 +4,7 @@ import { HttpError } from '../http.js';
 import { field, pointsFor, quantity, requireValue, slots, transition, uuid } from './pickup-rules.js';
 
 import { monthDate, notify, periodOf, refreshProgress } from './gamification.js';
+import { point } from './locations.js';
 
 type Tx = Prisma.TransactionClient;
 export type Input = Record<string, unknown>;
@@ -41,8 +42,10 @@ export async function saveProfile(db: Tx, id: string, body: Input) {
   requireValue(/^\d{6}$/.test(address.postalCode), 'Enter a six-digit postal code.');
   requireValue(await db.serviceArea.findFirst({ where: { id: address.areaId, active: true } }), 'Select an active service area.');
   const previous = await currentAddress(db, id);
-  if (!previous || previous.areaId !== address.areaId || previous.line1 !== address.line1 || previous.city !== address.city || previous.postalCode !== address.postalCode) {
-    await db.householdAddress.create({ data: { ...address, householdId: id, label: 'Home' } });
+  const pin=body.latitude!==undefined || body.longitude!==undefined ? point(body) : null;
+  const oldPin=pin && previous ? await db.addressPoint.findUnique({where:{addressId:previous.id}}) : null;
+  if (!previous || previous.areaId !== address.areaId || previous.line1 !== address.line1 || previous.city !== address.city || previous.postalCode !== address.postalCode || (pin && (pin.latitude!==oldPin?.latitude || pin.longitude!==oldPin?.longitude))) {
+    await db.householdAddress.create({ data: { ...address, householdId: id, label: 'Home',...(pin && {point:{create:pin}}) } });
   }
   await db.user.update({ where: { id }, data: { name, household: { update: { phone } } } });
 }
@@ -54,7 +57,7 @@ export async function schedulePickup(db: Tx, actorId: string, body: Input, picku
     transition(previous.status, 'BOOKED');
     requireValue(previous.scheduledAt > new Date(), 'The pickup time has passed.', 409);
   }
-  const address = await currentAddress(db, actorId);
+  const address = previous ? await db.householdAddress.findUnique({where:{id:previous.addressId},include:{area:true}}) : await currentAddress(db, actorId);
   requireValue(address, 'Save your household address first.', 409);
   const { additional, dry, wet, scheduledAt } = body;
   requireValue(typeof additional === 'boolean' && typeof dry === 'boolean' && typeof wet === 'boolean' && (dry || wet), 'Choose pickup type and waste categories.');

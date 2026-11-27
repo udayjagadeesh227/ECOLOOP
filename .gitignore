@@ -8,3 +8,5 @@ coverage/
 *.log
 
 **/generated/prisma/
+prisma-backup/*
+!prisma-backup/.gitkeep

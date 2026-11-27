@@ -12,8 +12,6 @@ export function Landing() {
   const { session } = useAuth();
   return <><header className="public-bar"><div className="public-header wrap"><Brand/>
     <nav className="site-links" aria-label="About EcoLoop"><a href="#how">How it works</a><a href="#features">Features</a></nav>
-    <nav className="account-links" aria-label="Account">{!session && <Link to="/login">Sign in</Link>}
-      <Link className="button" to={session ? '/dashboard' : '/register/household'}>{session ? 'Open dashboard' : 'Register'} <ArrowRight size={16}/></Link></nav>
   </div></header>
   <main><section className="hero wrap"><div className="hero-copy">
     <h1>Turn Waste<br/><em>into Worth.</em></h1>
