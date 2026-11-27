@@ -4,8 +4,27 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const supabase = url && key && !url.includes('YOUR_PROJECT_REF') && !key.includes('REPLACE_ME')
-  ? createClient(url, key)
+  ? createClient(url, key, {auth:{detectSessionInUrl: (location) => !['/auth/recovery','/auth/recovery/'].includes(location.pathname)}})
   : null;
+
+export const recoveryEnabled = import.meta.env.VITE_AUTH_RECOVERY_ENABLED === 'true';
+
+export function authMessage(error:unknown,fallback:string) {
+  if(!(error instanceof Error)) return fallback;
+  const {code,status}=error as Error & {code?:string;status?:number};
+  if(status===429 || code?.startsWith('over_')) return 'Too many attempts. Wait before trying again.';
+  if(code==='invalid_credentials') return 'Email or password is incorrect.';
+  if(code==='email_not_confirmed') return 'Confirm your email before signing in.';
+  if(code==='otp_expired') return 'This email code is invalid or expired. Request a new one.';
+  if(code==='weak_password') return 'Choose a stronger, unique password.';
+  return status===undefined&&error.name==='Error'?error.message:fallback;
+}
+export function claimEmailAttempt(action:'registration'|'recovery') {
+  const key='ecoloop-email-'+action;
+  if(Date.now()-Number(sessionStorage.getItem(key))<60000)return false;
+  sessionStorage.setItem(key,String(Date.now()));
+  return true;
+}
 
 export const dashboardPaths = {
   HOUSEHOLD: '/dashboard/household',

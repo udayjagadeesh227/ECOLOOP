@@ -12,14 +12,23 @@ async function send(token:string,action:string,body:object){
 export default function Tracking({role,token,data}:{role:Role;token:string;data:Workspace}){
  const [feed,setFeed]=useState<Feed>(),[filter,setFilter]=useState(''),[person,setPerson]=useState(''),[choice,setChoice]=useState(''),[error,setError]=useState(''),[sharing,setSharing]=useState(false);
  const cleanup=useRef<()=>void>(()=>{}), [refresh,bump]=useState(0);
+ const [feedError,setFeedError]=useState(false);
  const activePickup=useRef('');
  const base='/'+role.toLowerCase()+'/tracking';
  useEffect(()=>{const ctl=new AbortController();let timer:number;
-   async function poll(){try{const value=await api<Feed>(base+(filter?'?areaId='+encodeURIComponent(filter):''),token,ctl.signal);
-     if(!ctl.signal.aborted){setFeed(value);if(activePickup.current && !value.pickups.some(p=>p.id===activePickup.current&&p.eligible))cleanup.current();}
-   }catch{if(!ctl.signal.aborted){setFeed(undefined);setError('Tracking feed unavailable.');}}
+   async function poll(){try{if(document.hidden)return;const value=await api<Feed>(base+(filter?'?areaId='+encodeURIComponent(filter):''),token,ctl.signal);
+     if(!ctl.signal.aborted && !document.hidden){setFeedError(false);setFeed(value);if(activePickup.current && !value.pickups.some(p=>p.id===activePickup.current&&p.eligible))cleanup.current();}
+   }catch{if(!ctl.signal.aborted){setFeed(undefined);setFeedError(true);}}
    finally{if(!ctl.signal.aborted)timer=window.setTimeout(poll,10000);}}
-   setFeed(undefined);void poll();return ()=>{ctl.abort();clearTimeout(timer);};
+   const visibility=()=>{
+     if(document.hidden){
+       setFeed(undefined);
+       cleanup.current();
+     } else bump(n=>n+1);
+   };
+   document.addEventListener('visibilitychange',visibility);
+   setFeed(undefined);void poll();
+   return ()=>{ctl.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',visibility);};
  },[base,token,filter,refresh]);
  useEffect(()=>()=>cleanup.current(),[token]);
  const pickups=(feed?.pickups??[]).filter(r=>!person||r.collectorId===person);
@@ -44,11 +53,12 @@ export default function Tracking({role,token,data}:{role:Role;token:string;data:
        try{await send(token,'update',{...ids,latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,timestamp:pos.timestamp});if(!cancelled)bump(n=>n+1);}
        catch(e){if(!cancelled){stop();setError((e as Error).message);}}finally{posting=false;}
      },err=>{stop();setError(err.code===1?'GPS permission denied. Sharing stopped.':'GPS fix unavailable. Sharing stopped.');},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
-   }).catch(e=>{if(!cancelled){setSharing(false);setError(e.message);}});
+   }).catch(e=>{if(!cancelled){activePickup.current='';cleanup.current=()=>{};setSharing(false);setError(e.message);}});
  }
  return <>{role==='ADMIN'&&<div className="filters"><label>Service area<select value={filter} onChange={e=>{setFilter(e.target.value);setPerson('');}}><option value="">All areas</option>{data.areas.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
  <label>Collector<select value={person} onChange={e=>setPerson(e.target.value)}><option value="">All collectors</option>{data.people.filter(p=>p.collector&&(!filter||p.collector.serviceAreaId===filter)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label></div>}
  {error&&<p role="alert">{error}</p>}
+ {feedError&&<p role="alert">Tracking feed unavailable. Retrying…</p>}
  {selected?<><label>Pickup destination<select disabled={sharing} value={selected.id} onChange={e=>setChoice(e.target.value)}>{pickups.map(r=><option key={r.id} value={r.id}>{r.collector} · {r.address}</option>)}</select></label>
  <p>{selected.collector} · {selected.status} · {selected.state}{selected.lastUpdated?' · Last GPS fix '+dateTime(selected.lastUpdated):''}</p>
  {selected.location&&<p>GPS accuracy ±{Math.round(selected.location.accuracy)} m</p>}

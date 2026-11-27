@@ -4,7 +4,9 @@ import { portals, PortalSelection } from './Portals';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut } from 'lucide-react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider, dashboardPaths, signInToPortal, supabase, useAuth, type Role } from './auth';
+import { AuthProvider, authMessage, claimEmailAttempt, dashboardPaths, signInToPortal, supabase, useAuth, type Role } from './auth';
+
+const Recovery=lazy(()=>import('./Recovery'));
 
 const WorkflowDashboard = lazy(() => import('./WorkflowDashboard').then(module => ({ default: module.WorkflowDashboard })));
 
@@ -38,6 +40,11 @@ function AuthForm({ role, register = false }: { role: Role; register?: boolean }
     }
 
     setBusy(true);
+    if(register && !claimEmailAttempt('registration')) {
+      setError('Wait at least 60 seconds before requesting another confirmation email.');
+      setBusy(false);
+      return;
+    }
     const controller = new AbortController();
     pending.current = controller;
     try {
@@ -52,7 +59,7 @@ function AuthForm({ role, register = false }: { role: Role; register?: boolean }
         await signInToPortal(role, email, password, controller.signal);
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Something went wrong. Try again.');
+      if (!controller.signal.aborted) setError(authMessage(failure, 'Authentication is temporarily unavailable. Try again.'));
     } finally {
       pending.current = null;
       setBusy(false);
@@ -82,6 +89,7 @@ function AuthForm({ role, register = false }: { role: Role; register?: boolean }
               {busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} {busy ? <LoaderCircle className="spin" size={17}/> : <ArrowRight size={17}/>}
             </button>
           </form>
+          {!register && <p><Link to="/auth/recovery">Forgot password?</Link></p>}
           {role === 'HOUSEHOLD' && <p>{register ? 'Already registered? ' : 'New to EcoLoop? '}
             <Link to={register ? portals.HOUSEHOLD.path : '/register/household'}>{register ? 'Household sign in' : 'Register as Household'}</Link>
           </p>}
@@ -147,6 +155,7 @@ export default function App() {
       <Route path="/register" element={<Navigate to="/register/household" replace/>} />
       <Route path="/register/household" element={<AuthForm key="register" role="HOUSEHOLD" register/>} />
       <Route path="/auth/confirm" element={<ConfirmEmail />} />
+      <Route path="/auth/recovery" element={<Suspense fallback={<Status>Loading recovery…</Status>}><Recovery/></Suspense>} />
       <Route path="/dashboard" element={<Protect />} />
       {Object.entries(dashboardPaths).map(([role, path]) =>
         <Route key={role} path={path} element={<Protect role={role as Role} />} />,

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Bell, CalendarDays, CircleCheck, ClipboardList, Coins, Droplets, House, Package, Recycle, Search, Truck, Wallet } from 'lucide-react';
+import { CalendarDays, CircleCheck, ClipboardList, Coins, Droplets, House, Package, Recycle, Search, Truck, Wallet } from 'lucide-react';
 import type { Role } from './auth';
 import { Badge, DataTable, Empty, Metric, SectionLink } from './ui';
 import { AreaOptions, Form } from './WorkflowForms';
@@ -17,9 +17,7 @@ export function Records({bookings,limit}: {bookings: Booking[]; limit?: number})
       r.rewardCredit?.points ?? 0] };
   })}/>;
 }
-export function Notifications({data}: {data: Workspace}) {
-  return data.notifications.length ? <ul className="notification-list">{data.notifications.map(n=><li key={n.id}><span className="icon-tile"><Bell size={18}/></span><div><h3>{n.title}</h3><p>{n.message}</p><small>{dateTime(n.createdAt)}</small></div></li>)}</ul> : <Empty>Collection updates will appear here.</Empty>;
-}
+
 export function People({data, section, mutate}: {data:Workspace;section:string;mutate:Mutate}) {
   const [term,setTerm]=useState('');
   const collector=section==='Collectors';

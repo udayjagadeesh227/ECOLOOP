@@ -79,7 +79,12 @@ export async function cancel(db: Tx, actorId: string, id: string) {
   await setStatus(db, id, actorId, 'CANCELLED');
   await notify(db, actorId, 'Pickup cancelled', 'Your pickup booking has been cancelled.');
 }
-function setStatus(db: Tx, id: string, actorId: string, status: PickupStatus) {
+async function setStatus(db: Tx, id: string, actorId: string, status: PickupStatus) {
+  if (['CANCELLED','COMPLETED','MISSED','ASSIGNED'].includes(status)) {
+    await db.collectorPosition.updateMany({where:{pickupId:id},data:{
+      sessionId:null,latitude:null,longitude:null,accuracy:null,measuredAt:null,
+    }});
+  }
   return db.pickupBooking.update({ where: { id }, data: { status, history: { create: { actorId, status } } } });
 }
 

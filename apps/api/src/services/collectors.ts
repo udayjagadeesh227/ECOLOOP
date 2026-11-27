@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { randomBytes } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { field, requireValue, uuid } from './pickup-rules.js';
@@ -8,7 +9,7 @@ export async function staffProfile(db:Prisma.TransactionClient,id:string,email:s
   await db.user.create({data:{id,email:email.toLowerCase(),name,role,collector:role==='COLLECTOR'?{create:{serviceAreaId}}:undefined}});
   await db.auditLog.create({data:{actorId,action:'PROVISION_ROLE',entityType:'User',entityId:id,details:{role}}});
 }
-type Details={name:string;phone:string;areaId:string;actor:string};
+type Details={name:string;phone:string;areaId:string;actor:string;setup?:'recovery'};
 async function createIdentity(email:string,password:string,details:Details) {
   const key=process.env.SUPABASE_SECRET_KEY,url=process.env.SUPABASE_URL;
   requireValue(key && url,'Collector creation requires backend Admin API configuration.',503);
@@ -19,10 +20,12 @@ async function createIdentity(email:string,password:string,details:Details) {
 }
 export async function addCollector(actor:string,body:Input,create=createIdentity) {
   requireValue(typeof body==='object' && !('role' in body),'Roles cannot be selected.');
-  const email=field(body.email,'email',254).toLowerCase(),password=body.password;
+  const email=field(body.email,'email',254).toLowerCase();
+  requireValue(body.setup===undefined || body.setup==='recovery' || body.setup==='manual','Choose a valid setup method.');
+  const password=body.setup==='recovery' ? randomBytes(36).toString('base64url') : body.password;
   requireValue(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'Enter a valid email.');
   requireValue(typeof password==='string' && password.length>=14 && Buffer.byteLength(password)<=72,'Choose a password of 14–72 bytes.');
-  const details={actor,name:field(body.name,'name'),phone:field(body.phone,'phone',20),areaId:uuid(body.areaId)};
+  const details: Details={actor,name:field(body.name,'name'),phone:field(body.phone,'phone',20),areaId:uuid(body.areaId),...(body.setup==='recovery' && {setup:'recovery' as const})};
   requireValue(/^\+?[\d ()-]{7,19}$/.test(details.phone)&&details.phone.replace(/\D/g,'').length>=7,'Enter a valid phone number.');
   requireValue(await prisma.serviceArea.count({where:{id:details.areaId,active:true}}),'Choose an active area.');
   requireValue(!await prisma.user.count({where:{email:{equals:email,mode:'insensitive'}}}),'Email already has an EcoLoop profile.',409);

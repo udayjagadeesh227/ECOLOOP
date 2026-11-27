@@ -12,11 +12,15 @@ test('health, authentication and role checks at the HTTP boundary', async (t) =>
       role, { id: role.toLowerCase(), name: role, email: `${role.toLowerCase()}@example.test`, role },
     ]),
   );
+  const priorCors=process.env.CORS_ALLOWED_ORIGINS;
+  process.env.CORS_ALLOWED_ORIGINS='https://ecoloop.example.invalid';
   const server = createApp(async (token) => {
     if (!Object.hasOwn(profiles, token)) throw new HttpError(401, 'Invalid session.');
     return profiles[token];
   }).listen(0, '127.0.0.1');
 
+  if(priorCors===undefined)delete process.env.CORS_ALLOWED_ORIGINS;
+  else process.env.CORS_ALLOWED_ORIGINS=priorCors;
   t.after(() => server.close());
   await once(server, 'listening');
   const address = server.address();
@@ -27,7 +31,20 @@ test('health, authentication and role checks at the HTTP boundary', async (t) =>
     });
   }
 
-  assert.equal((await request('/health')).status, 200);
+  const health = await request('/health');
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get('x-content-type-options'),'nosniff');
+  assert.equal(health.headers.get('x-frame-options'),'DENY');
+  const preflight = await fetch(`http://127.0.0.1:${address.port}/api/auth/me`,{
+    method:'OPTIONS',headers:{Origin:'https://unapproved.example.invalid','Access-Control-Request-Method':'GET'},
+  });
+  assert.equal(preflight.status,403);
+  assert.equal(preflight.headers.get('access-control-allow-origin'),null);
+  const allowed = await fetch(`http://127.0.0.1:${address.port}/api/auth/me`,{
+    method:'OPTIONS',headers:{Origin:'https://ecoloop.example.invalid','Access-Control-Request-Method':'GET'},
+  });
+  assert.equal(allowed.status,204);
+  assert.equal(allowed.headers.get('access-control-allow-origin'),'https://ecoloop.example.invalid');
   for (const path of ['/auth/me', '/household/me', '/collector/me', '/admin/me']) {
     assert.equal((await request(path)).status, 401);
     assert.equal((await request(path, 'Basic invalid')).status, 401);
@@ -46,4 +63,12 @@ test('health, authentication and role checks at the HTTP boundary', async (t) =>
 
   const current = await request('/auth/me?role=ADMIN&userId=another-user', 'Bearer HOUSEHOLD');
   assert.deepEqual(await current.json(), { profile: profiles.HOUSEHOLD });
+
+  for(let i=0;i<30;i++){
+    const response=await fetch(`http://127.0.0.1:${address.port}/api/auth/portals/household`,{method:'POST'});
+    assert.equal(response.status,401);
+  }
+  const limited=await fetch(`http://127.0.0.1:${address.port}/api/auth/portals/household`,{method:'POST'});
+  assert.equal(limited.status,429);
+  assert(Number(limited.headers.get('retry-after'))>0);
 });

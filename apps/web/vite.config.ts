@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     envDir,
+    build: {rollupOptions:{output:{manualChunks(id){if(id.includes('/node_modules/@supabase/'))return 'supabase';}}}},
     server: {
       proxy: { '/api': 'http://localhost:3001' },
     },

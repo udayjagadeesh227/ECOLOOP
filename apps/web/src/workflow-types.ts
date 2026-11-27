@@ -12,7 +12,7 @@ export type Workspace = {
   rescheduleSlots?: Record<string,{regular:string[];extra:string[]}>;
   pendingRedemptions: number;
   collector: {serviceArea: {name: string} | null} | null;
-  notifications: {id: string; title: string; message: string; createdAt: string}[];
+
   areas: Area[]; bookings: Booking[]; regularSlots: string[]; extraSlots: string[];
   people: {id: string; role: string; name: string; email: string; collector: {serviceAreaId: string | null} | null}[];
   transactions: {id: string; points: number; kind: string; createdAt: string; wallet: {household: {user: {name: string}}}}[];

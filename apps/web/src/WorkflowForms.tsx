@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useState, type FormEvent, type ReactNode } from 'react';
 const LocationPicker=lazy(()=>import('./PickupMap'));
-import { Scanner } from './Scanner';
+const Scanner=lazy(()=>import('./Scanner').then(module=>({default:module.Scanner})));
 import { SectionLink } from './ui';
 import { dateTime, type Area, type Booking, type Mutate, type Workspace } from './workflow-types';
 
@@ -60,7 +60,7 @@ export function CollectionForm({ booking, mutate }: { booking: Booking; mutate: 
   return <Form label="Complete collection" submit={f => mutate('/pickups/' + booking.id + '/complete', {
     qrIdentifier: qr.trim(), dryKg: f.get('dryKg') ?? '0', wetKg: f.get('wetKg') ?? '0',
   })}>
-    {scan ? <Scanner onScan={scanned} close={() => setScan(false)}/> : <button type="button" onClick={() => setScan(true)}>Scan household QR</button>}
+    {scan ? <Suspense fallback={<p role="status">Loading camera…</p>}><Scanner onScan={scanned} close={() => setScan(false)}/></Suspense> : <button type="button" onClick={() => setScan(true)}>Scan household QR</button>}
     <label>Household QR identifier<input required autoCapitalize="none" spellCheck={false} value={qr} onChange={e => setQr(e.target.value)} placeholder="Scan or enter identifier" /></label>
     {(['dry','wet'] as const).filter(kind => booking[kind]).map(kind => <label key={kind}>{kind === 'dry' ? 'Dry' : 'Wet'} waste (kg)
       <input type="number" inputMode="decimal" min="0" step="0.001" required defaultValue="0" name={kind + 'Kg'}/></label>)}

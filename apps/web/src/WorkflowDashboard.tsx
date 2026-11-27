@@ -1,4 +1,5 @@
 import { DashboardLayout, navigation } from './DashboardLayout';
+import { CollectorSetup } from './CollectorSetup';
 import { Badge, DataTable, Empty } from './ui';
 import { Records, Ledger, Overview, People, openBooking as open } from './WorkspaceOverview';
 import { Benefits, householdBenefits, adminBenefits } from './Benefits';
@@ -57,11 +58,7 @@ function Sections({ section, role, data, mutate }: { section: string; role: Role
       <label>Points per kg<input required name="pointsPerKg" type="number" min="0" max="1000" step="0.001"/></label></Form>
       <h2>Rate history</h2>{data.rates.length ? <DataTable caption="Rate history" headings={['Category', 'Points per kg', 'Effective from']}
         rows={data.rates.map(r => ({id:r.id, cells:[r.category.kind,r.pointsPerKg,dateTime(r.effectiveAt)]}))}/> : <Empty/>}</>;
-    case 'Collectors': return <><details className="card"><summary>Add Collector</summary><Form label="Create collector" submit={f=>mutate('/collectors',Object.fromEntries(f))}>
-      <label>Full name<input name="name" required/></label><label>Email address<input name="email" type="email" required/></label>
-      <label>Phone number<input name="phone" type="tel" required/></label><label>Service area<select name="areaId" required><option value="">Choose area</option>{data.areas.filter(a=>a.active).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-      <label>Set collector password<input type="password" autoComplete="new-password" name="password" required minLength={14} maxLength={72}/></label>
-      <p>Verify email ownership and deliver the password privately. No setup email is sent.</p></Form></details><People data={data} section={section} mutate={mutate}/></>;
+    case 'Collectors': return <><CollectorSetup areas={data.areas} mutate={mutate}/><People data={data} section={section} mutate={mutate}/></>;
     case 'Households': return <People data={data} section={section} mutate={mutate}/>;
     case 'My bookings': return <><h3>Upcoming</h3><Bookings rows={data.bookings.filter(p => open(p) && +new Date(p.scheduledAt) > Date.now()).reverse()} role={role} data={data} mutate={mutate}/>
       <h3>Previous and closed</h3><Bookings rows={data.bookings.filter(p => !open(p) || +new Date(p.scheduledAt) <= Date.now())} role={role} data={data} mutate={mutate}/></>;
@@ -77,7 +74,7 @@ export function WorkflowDashboard({ role, token, name, brand, logout }: {role: R
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [filters, setFilters] = useState({ status: '', date: '', areaId: '' });
-  const filter = section === 'Pickup management' ? '?' + new URLSearchParams(filters) : '';
+  const filter = section === 'Pickup management' ? '?' + new URLSearchParams(filters) : '?previewNotifications=false';
   const root = '/' + role.toLowerCase();
   useEffect(() => {
     const controller = new AbortController();

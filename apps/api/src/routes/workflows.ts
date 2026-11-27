@@ -29,11 +29,15 @@ export function workflows() {
   for (const role of ['HOUSEHOLD','COLLECTOR','ADMIN'] as const) {
     router.use('/' + role.toLowerCase(), requireRole(role));
     router.get('/' + role.toLowerCase() + '/workspace', route(async (req, res) => {
-      res.json(await workspace(currentProfile(res), role === 'ADMIN' ? filters(req) : {}));
+      res.json(await workspace(currentProfile(res), role === 'ADMIN' ? filters(req) : {}, req.query.previewNotifications !== 'false'));
     }));
   }
   router.use(express.json({ limit: '16kb' }));
-  router.post('/admin/collectors',route(async(req,res)=>{const {addCollector}=await import('../services/collectors.js');await addCollector(currentProfile(res).id,req.body ?? {});res.status(201).json({ok:true});}));
+  router.post('/admin/collectors', route(async (req, res) => {
+    const { addCollector } = await import('../services/collectors.js');
+    await addCollector(currentProfile(res).id, req.body ?? {});
+    res.status(201).json({ok:true});
+  }));
   router.use(tracking());
   router.use(benefits());
   type Tx = Prisma.TransactionClient;

@@ -4,7 +4,7 @@ import type { Profile } from './profiles.js';
 import { currentAddress } from './operations.js';
 import { slots } from './pickup-rules.js';
 
-export async function workspace(user: Profile, filter: Prisma.PickupBookingWhereInput = {}) {
+export async function workspace(user: Profile, filter: Prisma.PickupBookingWhereInput = {}, includeNotifications = true) {
   const admin = user.role === 'ADMIN';
   const household = user.role === 'HOUSEHOLD';
   const scope: Prisma.PickupBookingWhereInput = admin ? filter : household
@@ -26,7 +26,7 @@ export async function workspace(user: Profile, filter: Prisma.PickupBookingWhere
     household ? prisma.householdProfile.findUnique({ where: { userId: user.id }, select: { phone: true, qrIdentifier: true, streak: { select: {currentCount:true} }, wallet: { select: { balance: true } }, user: { select: { name: true, email: true } } } }) : null,
     household ? currentAddress(prisma, user.id) : null,
     user.role === 'COLLECTOR' ? prisma.collectorProfile.findUnique({ where: { userId: user.id }, select: { serviceArea: { select: { name: true } } } }) : null,
-    household ? prisma.notification.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, title: true, message: true, createdAt: true } }) : [],
+    household && includeNotifications ? prisma.notification.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, title: true, message: true, createdAt: true } }) : [],
     admin ? prisma.redemptionRequest.count({where:{status:'PENDING'}}) : 0,
   ]);
   const occupied = new Set(bookings.filter(p => p.status !== 'CANCELLED').map(p => p.scheduledAt.toISOString()));

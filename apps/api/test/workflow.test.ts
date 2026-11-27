@@ -207,6 +207,10 @@ test('isolated PostgreSQL workflows, migration compatibility and wallet integrit
         assert.equal((await lookup()).state,'Stale');assert.equal((await lookup()).location,null);
         await prisma.pickupBooking.update({where:{id:row.id},data:{status:'COMPLETED'}});
         assert.equal(await lookup(),undefined);
+        await prisma.pickupBooking.update({where:{id:row.id},data:{status:'IN_PROGRESS'}});
+        const household=await prisma.householdProfile.findUniqueOrThrow({where:{userId:users.home.id}});
+        await request('driver','collector/pickups/'+row.id+'/complete',{qrIdentifier:household.qrIdentifier,dryKg:1,wetKg:0});
+        assert.equal((await prisma.collectorPosition.findUniqueOrThrow({where:{collectorId:users.driver.id}})).latitude,null);
         await request('driver',path+'stop',ids);
         const stopped=await prisma.collectorPosition.findUniqueOrThrow({where:{collectorId:users.driver.id}});
         assert.equal(stopped.sessionId,null);assert.equal(stopped.latitude,null);
@@ -231,8 +235,8 @@ test('isolated PostgreSQL workflows, migration compatibility and wallet integrit
         assert.equal((await prisma.collectorProfile.findUniqueOrThrow({where:{userId:id}})).serviceAreaId,area.id);
         assert.equal(await prisma.auditLog.count({where:{actorId:users.staff.id,entityId:id}}),1);
         const fresh=randomUUID();
-        await addCollector(users.staff.id,{...input,email:'second@example.invalid'},async(email,password,details)=>{
-          assert.equal(password,input.password);
+        await addCollector(users.staff.id,{...input,email:'second@example.invalid',setup:'recovery',password:undefined},async(email,password,details)=>{
+          assert.match(password,/^[\w-]{48}$/);
           await client.query('INSERT INTO auth.users(id,email,raw_app_meta_data) VALUES ($1,$2,$3)',[fresh,email,{ecoloop_collector:details}]);
           return fresh;
         });
