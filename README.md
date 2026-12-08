@@ -111,3 +111,39 @@ All paths below start with `/api`. Each role prefix requires its matching databa
 | Administrator | `/admin/workspace` (optional `status`, Kolkata `date`, `areaId` pickup filters) | `/admin/areas`, `/admin/collectors/:id/area`, `/admin/pickups/:id/assign`, `/admin/rates` |
 
 `npm.cmd test -w apps/api` runs authorization, scheduling, reward arithmetic and workflow integration tests. The integration test starts its own temporary PostgreSQL cluster, applies both migration files there, and exercises the Express routes with test profiles.
+
+## Phase 7B Vercel setup
+
+Create two Hobby projects from the same Git repository. Configure the API project first so its stable production origin is available for the web project.
+
+| Vercel setting | API | Web |
+| --- | --- | --- |
+| Root Directory | `apps/api` | `apps/web` |
+| Framework Preset | Express | Vite |
+| Node.js Version | 24.x | 24.x |
+| Include source files outside the Root Directory | Enabled | Enabled |
+| Install Command | `cd ../.. && npm ci --include=dev` | `cd ../.. && npm ci --include=dev` |
+| Build Command | `cd ../.. && npm run prisma:generate && npm run build --workspace=@ecoloop/api` | `npm run build` |
+| Output Directory | Framework default | `dist` |
+| Enable access to System Environment Variables | Enabled | Optional |
+
+Leave dashboard command overrides off to use the checked-in settings. The Express builder discovers the default export in `apps/api/src/app.ts`. Local development still uses `src/server.ts`. Prisma client generation runs before the API build using the existing schema and performs no database writes.
+
+| Environment variable names | Project and purpose |
+| --- | --- |
+| `API_ORIGIN` | Web build. Use the API project's stable HTTPS production origin, including the scheme and with no path. A preview build needs its own explicit API origin. |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Web build. Public Supabase configuration. |
+| `VITE_AUTH_RECOVERY_ENABLED` | Web build. Leave unset to keep password recovery disabled. |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | API. Use the same Supabase project as the web app. |
+| `DATABASE_URL`, `SUPABASE_SECRET_KEY` | API secrets. Use the existing Supabase project and a TLS Supavisor transaction pooler connection on port `6543`. The secret key enables administrator-driven collector provisioning. |
+| `CORS_ALLOWED_ORIGINS` | API, optional. Exact, comma-separated HTTPS origins for clients that call the API directly. The web rewrite is same-origin. |
+| `TRUST_PROXY_HOPS` | API, optional. Set to one trusted hop for Vercel ingress when using its forwarded client IP. |
+| `GPS_INTERVAL_SECONDS`, `MAX_WEIGHT_KG` | API, optional. Retain the existing settings if customized. |
+
+Scope production credentials to the API project's Production environment. Use isolated Supabase credentials for any preview that exercises writes. The API reuses one Prisma client with up to two PostgreSQL connections per Function instance on Vercel. The adapter sends unnamed statements by default, which fits Supavisor transaction mode. Keep the existing database and Auth users. Use the production frontend origin as the Supabase Site URL and allow its exact `/auth/confirm` URL. Public signup confirmation requires working SMTP. Existing users sign in on the production frontend origin.
+
+After deployment approval, verify `/api/health` through the web domain and a JSON 401 from a protected API route while signed out. Open a dashboard or confirmation route directly to verify the SPA fallback. Check existing account sign-in and session refresh, confirmation delivery, and GPS and QR scanning over HTTPS on a phone. Keep local `.env` files, credentials, `report/`, and `.vscode/` out of commits.
+
+The in-memory rate limits apply per warm Function instance and reset when it recycles. Confirm the rewrite preserves client IP attribution. Pickup reminders remain unscheduled on Vercel. The existing `npm run reminders --workspace=@ecoloop/api` command remains available for manual runs. Shared rate limits and automated reminder scheduling are deferred.
+
+[Vercel Express](https://vercel.com/docs/frameworks/backend/express) · [Vercel configuration](https://vercel.com/docs/project-configuration) · [Supabase database connections](https://supabase.com/docs/guides/database/connecting-to-postgres) · [Supabase Auth redirects](https://supabase.com/docs/guides/auth/redirect-urls)
