@@ -127,11 +127,10 @@ Create two Hobby projects from the same Git repository. Configure the API projec
 | Output Directory | Framework default | `dist` |
 | Enable access to System Environment Variables | Enabled | Optional |
 
-Leave dashboard command overrides off to use the checked-in settings. The Express builder discovers the default export in `apps/api/src/app.ts`. Local development still uses `src/server.ts`. Prisma client generation runs before the API build using the existing schema and performs no database writes.
+Leave dashboard command overrides off to use the checked-in settings. The web project's `vercel.json` forwards `/api/*` to the stable API origin. The Express builder discovers the default export in `apps/api/src/app.ts`. Local development still uses `src/server.ts`. Prisma client generation runs before the API build using the existing schema and performs no database writes.
 
 | Environment variable names | Project and purpose |
 | --- | --- |
-| `API_ORIGIN` | Web build. Use the API project's stable HTTPS production origin, including the scheme and with no path. A preview build needs its own explicit API origin. |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Web build. Public Supabase configuration. |
 | `VITE_AUTH_RECOVERY_ENABLED` | Web build. Leave unset to keep password recovery disabled. |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | API. Use the same Supabase project as the web app. |
@@ -140,7 +139,7 @@ Leave dashboard command overrides off to use the checked-in settings. The Expres
 | `TRUST_PROXY_HOPS` | API, optional. Set to one trusted hop for Vercel ingress when using its forwarded client IP. |
 | `GPS_INTERVAL_SECONDS`, `MAX_WEIGHT_KG` | API, optional. Retain the existing settings if customized. |
 
-Scope production credentials to the API project's Production environment. Use isolated Supabase credentials for any preview that exercises writes. The API reuses one Prisma client with up to two PostgreSQL connections per Function instance on Vercel. The adapter sends unnamed statements by default, which fits Supavisor transaction mode. Keep the existing database and Auth users. Use the production frontend origin as the Supabase Site URL and allow its exact `/auth/confirm` URL. Public signup confirmation requires working SMTP. Existing users sign in on the production frontend origin.
+Scope production credentials to the API project's Production environment. The static rewrite also applies to previews. For previews that exercise writes, point the rewrite at an isolated API and use matching Supabase settings. The API reuses one Prisma client with up to two PostgreSQL connections per Function instance on Vercel. The adapter sends unnamed statements by default, which fits Supavisor transaction mode. Keep the existing database and Auth users. Use the production frontend origin as the Supabase Site URL and allow its exact `/auth/confirm` URL. Public signup confirmation requires working SMTP. Existing users sign in on the production frontend origin.
 
 After deployment approval, verify `/api/health` through the web domain and a JSON 401 from a protected API route while signed out. Open a dashboard or confirmation route directly to verify the SPA fallback. Check existing account sign-in and session refresh, confirmation delivery, and GPS and QR scanning over HTTPS on a phone. Keep local `.env` files, credentials, `report/`, and `.vscode/` out of commits.
 
