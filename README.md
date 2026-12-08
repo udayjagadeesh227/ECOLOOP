@@ -2,6 +2,22 @@
 
 EcoLoop connects household pickup bookings, collector assignments, QR-verified waste weights, and reward wallets. Supabase authenticates users. Express authorizes each operation against the PostgreSQL profile and pickup ownership.
 
+## 🌐 Live Demo
+
+EcoLoop is deployed and accessible online.
+
+**[🚀 Launch EcoLoop](https://ecoloop-smart.vercel.app)**
+
+### Deployment Architecture
+
+- **Frontend:** React + Vite — Vercel
+- **Backend:** Node.js + Express — Vercel
+- **Database:** Supabase PostgreSQL
+- **Authentication:** Supabase Auth
+- **ORM:** Prisma
+
+Both the frontend and backend are hosted on Vercel.
+
 ## Install and prepare
 
 Use Node.js 22.12 or later on the Node 22 line, or Node.js 24, and run these commands from the repository root.
